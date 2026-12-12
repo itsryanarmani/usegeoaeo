@@ -50,9 +50,9 @@ header at the top of this file for what already exists and what to add):
    ```json
    {
      "$schema": "https://static.modelcontextprotocol.io/schemas/2025-07-09/server.json",
-     "name": "io.github.pooriaarab/REPO",
+     "name": "io.github.itsryanarmani/REPO",
      "description": "One line: what the MCP does.",
-     "repository": { "url": "https://github.com/pooriaarab/REPO", "source": "github" },
+     "repository": { "url": "https://github.com/itsryanarmani/REPO", "source": "github" },
      "version": "0.1.0",
      "remotes": [ { "type": "streamable-http", "url": "https://HOST/PATH" } ]
    }

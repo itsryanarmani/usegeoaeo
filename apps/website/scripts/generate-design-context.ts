@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const scriptDirectory = dirname(fileURLToPath(import.meta.url));
 const SITE_URL = "https://usegeoaeo.com";
-const REPO_URL = "https://github.com/pooriaarab/usegeoaeo";
+const REPO_URL = "https://github.com/itsryanarmani/usegeoaeo";
 
 async function generate(source: string, target: string, exportName: string) {
   const markdown = await readFile(source, "utf8");

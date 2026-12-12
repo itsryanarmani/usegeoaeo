@@ -17,7 +17,7 @@
 geoaeo is an npm library, not a hosted API. Use the package directly:
 
 - [npm package](https://www.npmjs.com/package/geoaeo): `import { auditTarget, generateLlms, humanizeText } from 'geoaeo'`
-- [GitHub](https://github.com/pooriaarab/usegeoaeo): source, issues, and `geoaeo.config.ts` examples
+- [GitHub](https://github.com/itsryanarmani/usegeoaeo): source, issues, and `geoaeo.config.ts` examples
 - [MCP via npx](https://www.npmjs.com/package/geoaeo): `npx geoaeo mcp` over stdio with `audit`, `gen`, `humanize`
 
 ## Pricing

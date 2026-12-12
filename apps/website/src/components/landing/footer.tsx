@@ -7,7 +7,7 @@ const footerLinks = [
   { label: "Examples", href: "/examples" },
   { label: "Tools", href: "/tools" },
   { label: "Brand", href: "/brand" },
-  { label: "GitHub", href: "https://github.com/pooriaarab/usegeoaeo" },
+  { label: "GitHub", href: "https://github.com/itsryanarmani/usegeoaeo" },
   { label: "npm", href: "https://www.npmjs.com/package/geoaeo" },
 ];
 

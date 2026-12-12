@@ -3,7 +3,7 @@
 Repo-internal guide for anyone working IN this repo (layout, build, conventions, parity). The public operating guide is in [AGENTS.md](./AGENTS.md), also served at https://usegeoaeo.com/agents.md.
 
 Because this file exists, GitHub does not show the account-wide default from
-[pooriaarab/.github](https://github.com/pooriaarab/.github/blob/main/CONTRIBUTING.md).
+[pooriaarab/.github](https://github.com/itsryanarmani/.github/blob/main/CONTRIBUTING.md).
 Read that one too: it carries the issue-first rule, the branch and title
 patterns, the 500-line cap, and the proof a pull request has to show. This file
 covers only what is specific to this repo.

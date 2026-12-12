@@ -50,7 +50,7 @@ Indie hackers to enterprise teams who want their site cited by ChatGPT, Claude, 
 - Checklist: https://usegeoaeo.com/checklist
 - Examples: https://usegeoaeo.com/examples
 - Tools: https://usegeoaeo.com/tools
-- GitHub: https://github.com/pooriaarab/usegeoaeo
+- GitHub: https://github.com/itsryanarmani/usegeoaeo
 - npm: https://www.npmjs.com/package/geoaeo
 - llms.txt: https://usegeoaeo.com/llms.txt
 - sitemap: https://usegeoaeo.com/sitemap.xml
@@ -123,7 +123,7 @@ code and migrations are not counted. There is no label that clears the cap and
 no one to ask for one. Split the change.
 
 Settings for this repo are in `.github/pr-standards.json`. The standard is at
-https://github.com/pooriaarab/scripts/blob/main/pr-standards.md
+https://github.com/itsryanarmani/scripts/blob/main/pr-standards.md
 
 ## Agent presence
 
@@ -171,7 +171,7 @@ bun run test
 Follow the fleet PR standard in this repo's `AGENTS.md` (`<!-- pr-standards:start -->` block).
 Cloud agents need push access via Git integration and a successful environment Build.
 
-Setup guide: https://github.com/pooriaarab/scripts/blob/main/cursor-cloud-rollout.md
+Setup guide: https://github.com/itsryanarmani/scripts/blob/main/cursor-cloud-rollout.md
 
 <!-- cursor-cloud:end -->
 

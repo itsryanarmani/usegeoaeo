@@ -68,7 +68,7 @@ function PricingCard() {
           <Link href="/docs">Read the docs</Link>
         </Button>
         <Button asChild variant="outline" className="w-full shadow-none">
-          <a href="https://github.com/pooriaarab/usegeoaeo" target="_blank" rel="noreferrer">
+          <a href="https://github.com/itsryanarmani/usegeoaeo" target="_blank" rel="noreferrer">
             Star on GitHub
           </a>
         </Button>

@@ -28,8 +28,8 @@ export const metadata: Metadata = {
   },
   description,
   other: { "ai-summary": description },
-  authors: [{ name: "Pooria Arab", url: "https://github.com/pooriaarab" }],
-  creator: "Pooria Arab",
+  authors: [{ name: "Ryan Armani", url: "https://github.com/itsryanarmani" }],
+  creator: "Ryan Armani",
   openGraph: {
     type: "website",
     url: "https://usegeoaeo.com",

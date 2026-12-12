@@ -78,7 +78,7 @@ function DesktopCta() {
   return (
     <div className="hidden md:flex items-center gap-2">
       <Button asChild variant="ghost" size="sm">
-        <a href="https://github.com/pooriaarab/usegeoaeo" target="_blank" rel="noreferrer">
+        <a href="https://github.com/itsryanarmani/usegeoaeo" target="_blank" rel="noreferrer">
           GitHub
         </a>
       </Button>

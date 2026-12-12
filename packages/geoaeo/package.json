@@ -1,7 +1,7 @@
 {
   "name": "geoaeo",
   "version": "0.8.5",
-  "mcpName": "io.github.pooriaarab/geoaeo",
+  "mcpName": "io.github.itsryanarmani/geoaeo",
   "description": "SEO, GEO, and AEO site audits with llms.txt, JSON-LD, sitemap generators, framework scaffolding, and MCP tools.",
   "type": "module",
   "license": "MIT",
@@ -61,10 +61,10 @@
   ],
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pooriaarab/geoaeo.git"
+    "url": "git+https://github.com/itsryanarmani/geoaeo.git"
   },
   "homepage": "https://usegeoaeo.com",
-  "bugs": "https://github.com/pooriaarab/geoaeo/issues",
+  "bugs": "https://github.com/itsryanarmani/geoaeo/issues",
   "keywords": [
     "seo",
     "geo",

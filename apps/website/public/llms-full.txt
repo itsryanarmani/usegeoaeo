@@ -22,7 +22,7 @@ geoaeo is an npm library, not a hosted API:
 
 - Library: `import { auditTarget, generateLlms, humanizeText } from 'geoaeo'`
 - npm: https://www.npmjs.com/package/geoaeo
-- GitHub: https://github.com/pooriaarab/usegeoaeo
+- GitHub: https://github.com/itsryanarmani/usegeoaeo
 - MCP: `npx geoaeo mcp` (bin `geoaeo-mcp`) over stdio
 
 ## Pricing
