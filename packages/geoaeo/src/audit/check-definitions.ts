@@ -17,21 +17,21 @@ function artifactChecks(): CheckDef[] {
     {
       id: "llms",
       label: "/llms.txt",
-      weight: 4,
+      weight: 2,
       details: "Short site map is present.",
       passed: (ctx) => isShortSiteMap(ctx.artifacts.get("__llms")),
     },
     {
       id: "llms-full",
       label: "/llms-full.txt",
-      weight: 4,
+      weight: 2,
       details: "Full site map is present.",
       passed: (ctx) => isFullSiteMap(ctx.artifacts.get("__llmsFull")),
     },
     {
       id: "ai-txt",
       label: "/ai.txt",
-      weight: 2,
+      weight: 1,
       details: "An AI usage policy is published at /ai.txt.",
       passed: (ctx) => isAiTxt(ctx.artifacts.get("__aiTxt")),
     },
@@ -52,7 +52,7 @@ function artifactChecks(): CheckDef[] {
     {
       id: "webmcp",
       label: "WebMCP manifest",
-      weight: 3,
+      weight: 2,
       details: "A WebMCP-style tool manifest is present.",
       passed: (ctx) => isWebmcpManifest(ctx.artifacts.get("__webmcp")),
     },
@@ -69,6 +69,13 @@ function identityChecks(): CheckDef[] {
       passed: (ctx) => ctx.blockedAiAgents.length === 0,
     },
     {
+      id: "bot-reachability",
+      label: "AI bot reachability",
+      weight: 4,
+      details: "All tested AI bots can reach / without WAF blocks or CDN robots overrides.",
+      passed: (ctx) => !ctx.cdnManagedRobots && ctx.blockedLiveBots.length === 0,
+    },
+    {
       id: "markdown",
       label: "Markdown mirrors",
       weight: 4,
@@ -78,21 +85,21 @@ function identityChecks(): CheckDef[] {
     {
       id: "mcp-card",
       label: "MCP server card",
-      weight: 3,
+      weight: 2,
       details: "An MCP server card is published at /.well-known/mcp/server-card.json.",
       passed: (ctx) => ctx.has(ctx.artifacts.get("__mcpCard") ?? ""),
     },
     {
       id: "agent-card",
       label: "Agent card",
-      weight: 3,
+      weight: 2,
       details: "An agent card is published at /.well-known/agent-card.json.",
       passed: (ctx) => ctx.has(ctx.artifacts.get("__agentCard") ?? ""),
     },
     {
       id: "poppy",
       label: "Poppy discovery",
-      weight: 3,
+      weight: 2,
       details: "A Personal Agent Protocol document is published at /.well-known/poppy.json.",
       passed: (ctx) => isPoppyDocument(ctx.artifacts.get("__poppy")),
     },
@@ -132,7 +139,7 @@ function pageMetaChecks(): CheckDef[] {
     {
       id: "ai-summary",
       label: "AI summary meta",
-      weight: 2,
+      weight: 1,
       details: "Every inspected page carries a meta ai-summary tag.",
       passed: (ctx) => ctx.allPage((page) => page.aiSummary),
     },
@@ -190,6 +197,27 @@ function pageSignalChecks(): CheckDef[] {
       details: "Every image has alt text.",
       passed: (ctx) => ctx.allPage((page) => page.imageAlt),
     },
+    {
+      id: "raw-html-content",
+      label: "Raw HTML content",
+      weight: 2,
+      details: "Key page content is present in raw HTML without requiring JS execution.",
+      passed: (ctx) => ctx.allPage((page) => page.rawHtmlContent),
+    },
+    {
+      id: "semantic-a11y",
+      label: "Semantic HTML & labels",
+      weight: 2,
+      details: "Pages use semantic landmarks and labelled interactive controls.",
+      passed: (ctx) => ctx.anyPage((page) => page.semanticA11y),
+    },
+    {
+      id: "broken-links",
+      label: "Internal links",
+      weight: 2,
+      details: "No broken internal links were found on inspected pages.",
+      passed: (ctx) => ctx.brokenLinks.length === 0,
+    },
   ];
 }
 
@@ -215,13 +243,14 @@ function contentChecks(): CheckDef[] {
       label: "Question framing",
       weight: 4,
       details: "Content is framed as questions an engine can quote.",
-      passed: (ctx) => ctx.anyPage((page) => page.questionHeadings || page.earlyFaq),
+      passed: (ctx) =>
+        ctx.anyPage((page) => page.questionFirstH2 || page.questionHeadings || page.earlyFaq),
     },
     {
       id: "freshness",
       label: "Freshness signals",
       weight: 5,
-      details: "Pages show a published or updated date.",
+      details: "Pages show a published, updated, or 'as of' date.",
       passed: (ctx) => ctx.anyPage((page) => page.freshness),
     },
     {

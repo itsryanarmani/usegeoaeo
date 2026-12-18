@@ -6,12 +6,42 @@ export interface AuditCheck {
   details: string;
 }
 
+export interface BotReachabilityResult {
+  bot: string;
+  status: number;
+  contentType: string;
+  blocked: boolean;
+  robotsAllowed: boolean;
+}
+
 export interface AuditReport {
   target: string;
   score: number;
   checks: AuditCheck[];
   pages: string[];
   topFixes: string[];
+  blocked?: boolean;
+  blockedReason?: string;
+  botReachability?: BotReachabilityResult[];
+  brokenLinks?: string[];
+  cdnManagedRobots?: boolean;
+}
+
+export interface FleetAuditEntry {
+  target: string;
+  score: number;
+  blocked: boolean;
+  blockedReason?: string;
+  blockedBots: string[];
+  topFixes: string[];
+  report: AuditReport;
+}
+
+export interface FleetAuditReport {
+  targets: number;
+  averageScore: number;
+  blockedCount: number;
+  results: FleetAuditEntry[];
 }
 
 export interface PageSnapshot {
@@ -26,6 +56,11 @@ export interface TargetSnapshot {
   artifacts: Map<string, string>;
   pages: PageSnapshot[];
   mirrors: string[];
+  blocked?: boolean;
+  blockedReason?: string;
+  botReachability?: BotReachabilityResult[];
+  brokenLinks?: string[];
+  cdnManagedRobots?: boolean;
 }
 
 export interface PageSignals {
@@ -50,6 +85,7 @@ export interface PageSignals {
   directAnswer: boolean;
   wordCount: number;
   questionHeadings: boolean;
+  questionFirstH2: boolean;
   freshness: boolean;
   author: boolean;
   headingOrder: boolean;
@@ -57,4 +93,6 @@ export interface PageSignals {
   metaRobotsOk: boolean;
   hreflang: boolean;
   aiSummary: boolean;
+  rawHtmlContent: boolean;
+  semanticA11y: boolean;
 }

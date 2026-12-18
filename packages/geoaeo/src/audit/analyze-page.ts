@@ -87,6 +87,9 @@ function htmlSignalValue(key: keyof PageSignals, ctx: HtmlContext): PageSignals[
     directAnswer: () => ctx.firstParagraph.length >= 40 && ctx.firstParagraph.length <= 600,
     wordCount: () => countWords(ctx.prose),
     questionHeadings: () => ctx.questionHeadings,
+    questionFirstH2: () => checkHtmlQuestionFirstH2(ctx),
+    rawHtmlContent: () => checkHtmlRawContent(ctx),
+    semanticA11y: () => checkHtmlSemanticA11y(ctx),
     freshness: () => checkHtmlFreshness(ctx),
     author: () => checkHtmlAuthor(ctx),
     headingOrder: () => ctx.$("h1").length === 1 && ctx.$("h2").length >= 1,
@@ -106,7 +109,8 @@ function checkHtmlFreshness(ctx: HtmlContext): boolean {
     ).length > 0
   )
     return true;
-  if (/(updated|published|last modified|posted)[^.]{0,40}\b20\d{2}\b/i.test(ctx.top)) return true;
+  if (/(updated|published|last modified|posted|as of)[^.]{0,40}\b20\d{2}\b/i.test(ctx.top))
+    return true;
   return ctx.jsonLdTypes.length > 0 && /"date(Published|Modified)"/i.test(ctx.source);
 }
 
@@ -144,6 +148,70 @@ function checkHtmlFaqSection(ctx: HtmlContext): boolean {
         .trim(),
     )
     .some((heading) => /frequently asked questions/i.test(heading) || /^faqs?$/i.test(heading));
+}
+
+const QUESTION_LEAD = /^(?:what|how|why|when|where|which|who|can|does|do|is|are|should|will)\b/i;
+
+function checkHtmlQuestionFirstH2(ctx: HtmlContext): boolean {
+  const firstH2 = ctx.$("h2").first();
+  if (firstH2.length === 0) return false;
+  const headingText = firstH2.text().trim();
+  if (!headingText.endsWith("?") && !QUESTION_LEAD.test(headingText)) return false;
+  const nextText = firstH2.next("p, div").text().trim();
+  if (!nextText) return true;
+  const words = countWords(nextText);
+  return words > 0 && words <= 100;
+}
+
+function checkHtmlRawContent(ctx: HtmlContext): boolean {
+  const hasSpaShell =
+    ctx.$("#root, #app, #__next, #__nuxt").length > 0 && ctx.$("script").length > 0;
+  if (!hasSpaShell) return true;
+  const words = countWords(ctx.prose);
+  if (words >= 30) return true;
+  return ctx
+    .$("p")
+    .toArray()
+    .some(
+      (el: unknown) =>
+        ctx
+          .$(el as string)
+          .text()
+          .trim().length >= 20,
+    );
+}
+
+function checkHtmlSemanticA11y(ctx: HtmlContext): boolean {
+  const hasLandmark = ctx.$("main, article, nav, header, section, [role='main']").length > 0;
+  if (!hasLandmark) return false;
+  const labelsFor = new Set(
+    ctx
+      .$("label[for]")
+      .toArray()
+      .map(
+        (el: unknown) =>
+          ctx
+            .$(el as string)
+            .attr("for")
+            ?.trim() ?? "",
+      )
+      .filter(Boolean),
+  );
+  const controls = ctx.$("button, input:not([type='hidden'])").toArray();
+  return controls.every((el: unknown) => {
+    const node = ctx.$(el as string);
+    const id = node.attr("id")?.trim() ?? "";
+    return Boolean(
+      node.text().trim() ||
+      node.attr("aria-label")?.trim() ||
+      node.attr("aria-labelledby")?.trim() ||
+      node.attr("title")?.trim() ||
+      node.attr("placeholder")?.trim() ||
+      node.attr("value")?.trim() ||
+      (id && labelsFor.has(id)) ||
+      node.closest("label").length > 0,
+    );
+  });
 }
 
 function checkHtmlImageSized(ctx: HtmlContext): boolean {
@@ -189,6 +257,9 @@ function analyzeHtml(source: string): PageSignals {
     "directAnswer",
     "wordCount",
     "questionHeadings",
+    "questionFirstH2",
+    "rawHtmlContent",
+    "semanticA11y",
     "freshness",
     "author",
     "headingOrder",
@@ -259,11 +330,14 @@ function sourceSignalValue(key: keyof PageSignals, source: string): PageSignals[
     // differ only in how they get the string they count.
     wordCount: () => countWords(extractSourceProse(source)),
     questionHeadings: () => /<h[23][^>]*>[^<]*\?/i.test(source),
+    questionFirstH2: () => /<h2[^>]*>[^<]*\?/i.test(source),
+    rawHtmlContent: () => true,
+    semanticA11y: () => /<(?:main|article|nav|header|section)\b/i.test(source),
     freshness: () =>
       sourceHas(source, [
         /date(Published|Modified)/i,
         /<time[\s>]/i,
-        /(updated|published|last modified)[^.]{0,40}\b20\d{2}\b/i,
+        /(updated|published|last modified|as of)[^.]{0,40}\b20\d{2}\b/i,
       ]),
     author: () =>
       sourceHas(source, [
@@ -313,6 +387,9 @@ function analyzeSource(source: string): PageSignals {
     "directAnswer",
     "wordCount",
     "questionHeadings",
+    "questionFirstH2",
+    "rawHtmlContent",
+    "semanticA11y",
     "freshness",
     "author",
     "headingOrder",

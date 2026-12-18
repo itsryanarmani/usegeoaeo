@@ -45,12 +45,18 @@ function buildContext(snapshot: TargetSnapshot): CheckContext {
   const jsonTypes = [...new Set(pageSignals.flatMap((page) => page.jsonLdTypes))];
   const has = (value: string) => value.trim().length > 0;
   const blockedAiAgents = blockedAgents(robots, AI_SEARCH_AGENTS);
+  const botReachability = snapshot.botReachability ?? [];
+  const blockedLiveBots = botReachability.filter((entry) => entry.blocked || !entry.robotsAllowed);
   const sharedCanonical = findSharedCanonical(snapshot.pages, pageSignals);
   return {
     artifacts,
     mirrors: snapshot.mirrors,
     pages: snapshot.pages,
     blockedAiAgents,
+    blockedLiveBots,
+    botReachability,
+    brokenLinks: snapshot.brokenLinks ?? [],
+    cdnManagedRobots: Boolean(snapshot.cdnManagedRobots),
     sharedCanonical,
     pageSignals,
     jsonTypes,
@@ -72,6 +78,28 @@ function noindexReasons(header: boolean, meta: boolean): string {
   return reasons.filter((reason) => reason.length > 0).join("; ");
 }
 
+function botReachabilityDetails(ctx: CheckContext, fallback: string): string {
+  const parts: string[] = [];
+  if (ctx.cdnManagedRobots) {
+    parts.push("CDN-managed robots.txt override disallows AI crawlers");
+  }
+  if (ctx.blockedLiveBots.length > 0) {
+    const summary = ctx.blockedLiveBots
+      .map((entry) =>
+        entry.blocked
+          ? `${entry.bot} (HTTP ${entry.status})`
+          : `${entry.bot} (robots.txt Disallow)`,
+      )
+      .join(", ");
+    parts.push(`Blocked bots: ${summary}`);
+  }
+  if (parts.length > 0) return `${parts.join("; ")}.`;
+  if (ctx.botReachability.length > 0) {
+    return `All ${ctx.botReachability.length} AI bots reached / cleanly.`;
+  }
+  return fallback;
+}
+
 const detailFns: Record<string, (ctx: CheckContext, check: CheckDef) => string> = {
   markdown: (ctx) =>
     ctx.mirrors.length
@@ -89,6 +117,11 @@ const detailFns: Record<string, (ctx: CheckContext, check: CheckDef) => string> 
       : check.details,
   "ai-crawlers": (ctx, check) =>
     ctx.blockedAiAgents.length ? `Blocked: ${ctx.blockedAiAgents.join(", ")}.` : check.details,
+  "bot-reachability": (ctx, check) => botReachabilityDetails(ctx, check.details),
+  "broken-links": (ctx, check) =>
+    ctx.brokenLinks.length
+      ? `Broken internal links (${ctx.brokenLinks.length}): ${ctx.brokenLinks.slice(0, 3).join(", ")}.`
+      : check.details,
   answerability: (ctx) => answerabilityDetails(ctx),
   "schema-valid": (ctx) => schemaValidDetails(ctx),
   "faq-schema": (ctx) => faqSchemaDetails(ctx),
@@ -102,25 +135,31 @@ function applyFailurePrefix(check: AuditCheck, ctx: CheckContext): AuditCheck {
   if (
     check.passed ||
     check.id === "ai-crawlers" ||
+    check.id === "bot-reachability" ||
+    check.id === "broken-links" ||
     check.id === "answerability" ||
     check.id === "schema-valid" ||
     check.id === "faq-schema" ||
     (check.id === "canonical" && ctx.sharedCanonical !== undefined) ||
     check.details.startsWith("noindex set by ")
-  )
+  ) {
     return check;
+  }
   return { ...check, details: `Missing: ${check.details.toLowerCase()}` };
 }
 
 export function buildChecks(snapshot: TargetSnapshot): AuditCheck[] {
   const ctx = buildContext(snapshot);
-  const defs = getCheckDefinitions();
-  const checks: AuditCheck[] = defs.map((def) => ({
-    id: def.id,
-    label: def.label,
-    passed: def.passed(ctx),
-    weight: def.weight,
-    details: detailFor(def, ctx),
-  }));
-  return checks.map((check) => applyFailurePrefix(check, ctx));
+  return getCheckDefinitions().map((check) =>
+    applyFailurePrefix(
+      {
+        id: check.id,
+        label: check.label,
+        weight: check.weight,
+        passed: check.passed(ctx),
+        details: detailFor(check, ctx),
+      },
+      ctx,
+    ),
+  );
 }
