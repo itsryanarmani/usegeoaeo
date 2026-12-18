@@ -131,20 +131,22 @@ function detailFor(check: CheckDef, ctx: CheckContext): string {
   return detailFns[check.id]?.(ctx, check) ?? check.details;
 }
 
+const CUSTOM_DETAIL_IDS = new Set([
+  "ai-crawlers",
+  "bot-reachability",
+  "broken-links",
+  "answerability",
+  "schema-valid",
+  "faq-schema",
+]);
+
 function applyFailurePrefix(check: AuditCheck, ctx: CheckContext): AuditCheck {
-  if (
+  const keepAsIs =
     check.passed ||
-    check.id === "ai-crawlers" ||
-    check.id === "bot-reachability" ||
-    check.id === "broken-links" ||
-    check.id === "answerability" ||
-    check.id === "schema-valid" ||
-    check.id === "faq-schema" ||
+    CUSTOM_DETAIL_IDS.has(check.id) ||
     (check.id === "canonical" && ctx.sharedCanonical !== undefined) ||
-    check.details.startsWith("noindex set by ")
-  ) {
-    return check;
-  }
+    check.details.startsWith("noindex set by ");
+  if (keepAsIs) return check;
   return { ...check, details: `Missing: ${check.details.toLowerCase()}` };
 }
 

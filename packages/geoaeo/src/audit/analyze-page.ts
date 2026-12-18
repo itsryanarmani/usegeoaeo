@@ -3,6 +3,12 @@ import type { PageSignals } from "./types.js";
 import { extractSourceProse } from "./source-prose.js";
 import { extractJsonLd, type JsonLdFacts } from "./jsonld-facts.js";
 import { sourceHas } from "./utils.js";
+import {
+  checkHtmlQuestionFirstH2,
+  checkHtmlRawContent,
+  checkHtmlSemanticA11y,
+  PAGE_SIGNAL_KEYS,
+} from "./analyze-aeo.js";
 
 interface HtmlContext {
   source: string;
@@ -87,9 +93,9 @@ function htmlSignalValue(key: keyof PageSignals, ctx: HtmlContext): PageSignals[
     directAnswer: () => ctx.firstParagraph.length >= 40 && ctx.firstParagraph.length <= 600,
     wordCount: () => countWords(ctx.prose),
     questionHeadings: () => ctx.questionHeadings,
-    questionFirstH2: () => checkHtmlQuestionFirstH2(ctx),
-    rawHtmlContent: () => checkHtmlRawContent(ctx),
-    semanticA11y: () => checkHtmlSemanticA11y(ctx),
+    questionFirstH2: () => checkHtmlQuestionFirstH2(ctx.$),
+    rawHtmlContent: () => checkHtmlRawContent(ctx.$, ctx.prose),
+    semanticA11y: () => checkHtmlSemanticA11y(ctx.$),
     freshness: () => checkHtmlFreshness(ctx),
     author: () => checkHtmlAuthor(ctx),
     headingOrder: () => ctx.$("h1").length === 1 && ctx.$("h2").length >= 1,
@@ -150,70 +156,6 @@ function checkHtmlFaqSection(ctx: HtmlContext): boolean {
     .some((heading) => /frequently asked questions/i.test(heading) || /^faqs?$/i.test(heading));
 }
 
-const QUESTION_LEAD = /^(?:what|how|why|when|where|which|who|can|does|do|is|are|should|will)\b/i;
-
-function checkHtmlQuestionFirstH2(ctx: HtmlContext): boolean {
-  const firstH2 = ctx.$("h2").first();
-  if (firstH2.length === 0) return false;
-  const headingText = firstH2.text().trim();
-  if (!headingText.endsWith("?") && !QUESTION_LEAD.test(headingText)) return false;
-  const nextText = firstH2.next("p, div").text().trim();
-  if (!nextText) return true;
-  const words = countWords(nextText);
-  return words > 0 && words <= 100;
-}
-
-function checkHtmlRawContent(ctx: HtmlContext): boolean {
-  const hasSpaShell =
-    ctx.$("#root, #app, #__next, #__nuxt").length > 0 && ctx.$("script").length > 0;
-  if (!hasSpaShell) return true;
-  const words = countWords(ctx.prose);
-  if (words >= 30) return true;
-  return ctx
-    .$("p")
-    .toArray()
-    .some(
-      (el: unknown) =>
-        ctx
-          .$(el as string)
-          .text()
-          .trim().length >= 20,
-    );
-}
-
-function checkHtmlSemanticA11y(ctx: HtmlContext): boolean {
-  const hasLandmark = ctx.$("main, article, nav, header, section, [role='main']").length > 0;
-  if (!hasLandmark) return false;
-  const labelsFor = new Set(
-    ctx
-      .$("label[for]")
-      .toArray()
-      .map(
-        (el: unknown) =>
-          ctx
-            .$(el as string)
-            .attr("for")
-            ?.trim() ?? "",
-      )
-      .filter(Boolean),
-  );
-  const controls = ctx.$("button, input:not([type='hidden'])").toArray();
-  return controls.every((el: unknown) => {
-    const node = ctx.$(el as string);
-    const id = node.attr("id")?.trim() ?? "";
-    return Boolean(
-      node.text().trim() ||
-      node.attr("aria-label")?.trim() ||
-      node.attr("aria-labelledby")?.trim() ||
-      node.attr("title")?.trim() ||
-      node.attr("placeholder")?.trim() ||
-      node.attr("value")?.trim() ||
-      (id && labelsFor.has(id)) ||
-      node.closest("label").length > 0,
-    );
-  });
-}
-
 function checkHtmlImageSized(ctx: HtmlContext): boolean {
   if (ctx.images.length === 0) return true;
   return ctx.images.every((element: unknown) => {
@@ -235,39 +177,7 @@ function checkHtmlImageAlt(ctx: HtmlContext): boolean {
 
 function analyzeHtml(source: string): PageSignals {
   const ctx = buildHtmlContext(source);
-  const keys: Array<keyof PageSignals> = [
-    "title",
-    "description",
-    "canonical",
-    "canonicalHref",
-    "og",
-    "twitter",
-    "jsonLd",
-    "jsonLdTypes",
-    "jsonLdBlocks",
-    "jsonLdParseOk",
-    "faqJsonLd",
-    "favicon",
-    "viewport",
-    "imageSized",
-    "lang",
-    "h1",
-    "earlyFaq",
-    "faqSection",
-    "directAnswer",
-    "wordCount",
-    "questionHeadings",
-    "questionFirstH2",
-    "rawHtmlContent",
-    "semanticA11y",
-    "freshness",
-    "author",
-    "headingOrder",
-    "imageAlt",
-    "metaRobotsOk",
-    "hreflang",
-    "aiSummary",
-  ];
+  const keys = PAGE_SIGNAL_KEYS;
   const result = {} as PageSignals;
   for (const key of keys) result[key] = htmlSignalValue(key, ctx) as never;
   return result;
@@ -365,39 +275,7 @@ function checkSourceImageSized(source: string): boolean {
 }
 
 function analyzeSource(source: string): PageSignals {
-  const keys: Array<keyof PageSignals> = [
-    "title",
-    "description",
-    "canonical",
-    "canonicalHref",
-    "og",
-    "twitter",
-    "jsonLd",
-    "jsonLdTypes",
-    "jsonLdBlocks",
-    "jsonLdParseOk",
-    "faqJsonLd",
-    "favicon",
-    "viewport",
-    "imageSized",
-    "lang",
-    "h1",
-    "earlyFaq",
-    "faqSection",
-    "directAnswer",
-    "wordCount",
-    "questionHeadings",
-    "questionFirstH2",
-    "rawHtmlContent",
-    "semanticA11y",
-    "freshness",
-    "author",
-    "headingOrder",
-    "imageAlt",
-    "metaRobotsOk",
-    "hreflang",
-    "aiSummary",
-  ];
+  const keys = PAGE_SIGNAL_KEYS;
   const result = {} as PageSignals;
   for (const key of keys) result[key] = sourceSignalValue(key, source) as never;
   return result;

@@ -14,6 +14,61 @@ async function assertCliPath(input: string, allowHttpUrl = false): Promise<void>
   await assertAllowedPath(input, readAllowedRoots(), allowHttpUrl);
 }
 
+interface AuditCliOptions {
+  fleet?: string;
+  concurrency: string;
+  json?: boolean;
+  ci?: boolean;
+  minScore: string;
+}
+
+async function resolveAuditTargets(targets: string[], fleetFile?: string): Promise<string[]> {
+  const list = [...targets];
+  if (fleetFile) {
+    await assertCliPath(fleetFile);
+    const raw = await readFile(fleetFile, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const clean = line.replace(/#.*$/, "").trim();
+      if (clean) list.push(clean);
+    }
+  }
+  if (list.length === 0) throw new Error("audit: pass at least one target or --fleet <file>");
+  await Promise.all(list.map((item) => assertCliPath(item, true)));
+  return list;
+}
+
+async function runSingleAudit(
+  target: string,
+  options: AuditCliOptions,
+  min: number,
+): Promise<void> {
+  const report = await auditTarget(target);
+  process.stdout.write(
+    options.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatAuditReport(report)}\n`,
+  );
+  if (!options.ci || (!report.blocked && report.score >= min)) return;
+  const msg = report.blocked
+    ? `geoaeo: target ${report.target} was blocked by WAF/bot challenge\n`
+    : `geoaeo: score ${report.score} is below the required ${min}\n`;
+  process.stderr.write(msg);
+  process.exitCode = 1;
+}
+
+async function runFleetAudit(list: string[], options: AuditCliOptions, min: number): Promise<void> {
+  const fleet = await auditFleet(list, { concurrency: Number(options.concurrency) || 4 });
+  process.stdout.write(
+    options.json ? `${JSON.stringify(fleet, null, 2)}\n` : `${formatFleetReport(fleet)}\n`,
+  );
+  if (!options.ci) return;
+  const failing = fleet.results.filter((entry) => entry.blocked || entry.score < min);
+  if (failing.length > 0) {
+    process.stderr.write(
+      `geoaeo: ${failing.length}/${fleet.targets} target(s) failed (--min-score ${min})\n`,
+    );
+    process.exitCode = 1;
+  }
+}
+
 const program = new Command();
 
 program
@@ -29,61 +84,12 @@ program
   .option("--json", "print JSON instead of the report")
   .option("--ci", "exit non-zero when any score is below --min-score")
   .option("--min-score <n>", "minimum passing score for --ci", "90")
-  .action(
-    async (
-      targets: string[],
-      options: {
-        fleet?: string;
-        concurrency: string;
-        json?: boolean;
-        ci?: boolean;
-        minScore: string;
-      },
-    ) => {
-      const list = [...targets];
-      if (options.fleet) {
-        await assertCliPath(options.fleet);
-        const raw = await readFile(options.fleet, "utf8");
-        for (const line of raw.split(/\r?\n/)) {
-          const clean = line.replace(/#.*$/, "").trim();
-          if (clean) list.push(clean);
-        }
-      }
-      if (list.length === 0) throw new Error("audit: pass at least one target or --fleet <file>");
-      for (const item of list) await assertCliPath(item, true);
-
-      const min = Number(options.minScore);
-      if (list.length === 1 && !options.fleet) {
-        const report = await auditTarget(list[0]);
-        process.stdout.write(
-          options.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatAuditReport(report)}\n`,
-        );
-        if (options.ci && (report.blocked || report.score < min)) {
-          process.stderr.write(
-            report.blocked
-              ? `geoaeo: target ${report.target} was blocked by WAF/bot challenge\n`
-              : `geoaeo: score ${report.score} is below the required ${min}\n`,
-          );
-          process.exitCode = 1;
-        }
-        return;
-      }
-
-      const fleet = await auditFleet(list, { concurrency: Number(options.concurrency) || 4 });
-      process.stdout.write(
-        options.json ? `${JSON.stringify(fleet, null, 2)}\n` : `${formatFleetReport(fleet)}\n`,
-      );
-      if (options.ci) {
-        const failing = fleet.results.filter((entry) => entry.blocked || entry.score < min);
-        if (failing.length > 0) {
-          process.stderr.write(
-            `geoaeo: ${failing.length}/${fleet.targets} target(s) failed (--min-score ${min})\n`,
-          );
-          process.exitCode = 1;
-        }
-      }
-    },
-  );
+  .action(async (targets: string[], options: AuditCliOptions) => {
+    const list = await resolveAuditTargets(targets, options.fleet);
+    const min = Number(options.minScore);
+    if (list.length === 1 && !options.fleet) await runSingleAudit(list[0], options, min);
+    else await runFleetAudit(list, options, min);
+  });
 
 program
   .command("init [directory]")

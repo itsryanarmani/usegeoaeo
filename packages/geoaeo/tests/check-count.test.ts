@@ -20,7 +20,8 @@ const REPO = resolve(__dirname, "../../..");
 const CHECKS = join(REPO, "packages/geoaeo/src/audit/check-definitions.ts");
 
 function definedChecks(): { id: string; weight: number }[] {
-  const src = readFileSync(CHECKS, "utf8");
+  const files = [CHECKS, join(REPO, "packages/geoaeo/src/audit/check-definitions-page.ts")];
+  const src = files.map((file) => readFileSync(file, "utf8")).join("\n");
   return [...src.matchAll(/\{\s*id:\s*['"]([^'"]+)['"],\s*label:[\s\S]*?weight:\s*(\d+)/g)].map(
     (m) => ({
       id: m[1],
