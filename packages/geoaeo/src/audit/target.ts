@@ -18,13 +18,25 @@ export async function auditTarget(target: string): Promise<AuditReport> {
     ? await snapshotDirectory(target)
     : await snapshotUrl(target);
   const checks = buildChecks(snapshot);
-  const score = scoreAuditChecks(checks);
-  const topFixes = topFixesFromChecks(checks);
-  return {
+  const report: AuditReport = {
     target,
-    score,
+    score: scoreAuditChecks(checks),
     checks,
     pages: snapshot.pages.map((page) => page.url),
-    topFixes,
+    topFixes: topFixesFromChecks(checks),
   };
+  if (snapshot.blocked) {
+    report.blocked = true;
+    report.blockedReason = snapshot.blockedReason;
+  }
+  if (snapshot.botReachability && snapshot.botReachability.length > 0) {
+    report.botReachability = snapshot.botReachability;
+  }
+  if (snapshot.brokenLinks && snapshot.brokenLinks.length > 0) {
+    report.brokenLinks = snapshot.brokenLinks;
+  }
+  if (snapshot.cdnManagedRobots) {
+    report.cdnManagedRobots = true;
+  }
+  return report;
 }

@@ -1,80 +1,27 @@
-import path from "node:path";
 import type { PageSnapshot, TargetSnapshot } from "./types.js";
-import { PAGE_EXTENSIONS } from "./constants.js";
 // prettier-ignore
-import { createFetchPolicy, destinationAllowed, openAudit, readLimited, type AuditFetchPolicy as Policy } from "./fetch-guard.js";
-import { findArtifact, readOptional, walkFiles } from "./utils.js";
+import { BROWSER_USER_AGENT, HTML_ACCEPT, createFetchPolicy, destinationAllowed, openAudit, readLimited, type AuditFetchPolicy as Policy, type OpenAuditOptions } from "./fetch-guard.js";
+import { detectCdnManagedRobots } from "./robots-policy.js";
+import {
+  checkBrokenInternalLinks,
+  isWafChallenge,
+  probeBotReachability,
+  resolveOnTarget,
+  selectDiverseSitemapUrls,
+  type FetchedText,
+} from "./live-probes.js";
 
-async function collectArtifacts(files: string[]): Promise<Map<string, string>> {
-  const artifactNames = [
-    "llms.txt",
-    "llms-full.txt",
-    "ai.txt",
-    "sitemap.xml",
-    "robots.txt",
-    "webmcp.json",
-  ];
-  const artifacts = new Map<string, string>();
-  for (const name of artifactNames) {
-    const file =
-      name === "webmcp.json"
-        ? (findArtifact(files, name) ?? findArtifact(files, "webmcp"))
-        : findArtifact(files, name);
-    artifacts.set(name === "webmcp.json" ? "webmcp" : name, await readOptional(file));
-  }
-  const wellKnown: Array<[string, RegExp]> = [
-    ["mcp-card", /well-known\/mcp\/server-card\.json|well-known\/mcp\.json/i],
-    ["agent-card", /well-known\/agent-card\.json|well-known\/ai-plugin\.json/i],
-    ["agent-skills", /well-known\/agent-skills(\/index)?\.json/i],
-    ["api-catalog", /well-known\/api-catalog/i],
-    ["poppy", /well-known\/poppy\.json/i],
-  ];
-  for (const [key, pattern] of wellKnown) {
-    const file = files.find((candidate) => pattern.test(candidate.replaceAll("\\", "/")));
-    artifacts.set(key, await readOptional(file));
-  }
-  return artifacts;
-}
+export { isWafChallenge, selectDiverseSitemapUrls, type FetchedText };
 
-function collectMirrors(files: string[]): string[] {
-  return files.filter(
-    (file) => /\.md$|\.md\/route\.ts$/.test(file) && !/README|BUILD_BRIEF/i.test(file),
-  );
-}
-
-async function collectPages(files: string[]): Promise<PageSnapshot[]> {
-  const pages: PageSnapshot[] = [];
-  const pageFiles = files.filter((file) => {
-    if (/\.html?$/.test(file)) return true;
-    return (
-      PAGE_EXTENSIONS.has(path.extname(file)) &&
-      /(?:^|\/)(?:page|layout)\.(?:tsx|jsx|mdx)$/.test(file)
-    );
-  });
-  for (const file of pageFiles) {
-    const source = await readOptional(file);
-    if (source) pages.push({ url: file, source, isHtml: /\.html?$/.test(file) });
-  }
-  return pages;
-}
-
-export async function snapshotDirectory(directory: string): Promise<TargetSnapshot> {
-  const files = await walkFiles(directory);
-  const artifacts = await collectArtifacts(files);
-  const mirrors = collectMirrors(files);
-  const pages = await collectPages(files);
-  return { artifacts, pages, mirrors };
-}
-
-interface FetchedText {
-  status: number;
-  text: string;
-  contentType: string;
-  xRobotsTag: string;
-}
+export { snapshotDirectory } from "./snapshot-dir.js";
 
 const EMPTY_FETCH: FetchedText = { status: 0, text: "", contentType: "", xRobotsTag: "" };
 const MAX_REDIRECTS = 5;
+
+function isMarkdownContentType(contentType: string): boolean {
+  return /(?:^|;)\s*text\/markdown\b/i.test(contentType);
+}
+
 async function readBody(response: Response, current: URL, policy: Policy): Promise<FetchedText> {
   if (response.url && new URL(response.url).host !== current.host) {
     await response.body?.cancel().catch(() => undefined);
@@ -85,22 +32,42 @@ async function readBody(response: Response, current: URL, policy: Policy): Promi
   // prettier-ignore
   return { status: response.status, text, contentType: response.headers.get("content-type") ?? "", xRobotsTag: response.headers.get("x-robots-tag") ?? "" };
 }
-async function fetchText(rawUrl: string, policy: Policy): Promise<FetchedText> {
+
+async function finishResponse(
+  response: Response,
+  current: URL,
+  policy: Policy,
+  options?: OpenAuditOptions,
+): Promise<FetchedText> {
+  if (options?.method !== "HEAD") return readBody(response, current, policy);
+  await response.body?.cancel().catch(() => undefined);
+  return {
+    status: response.status,
+    text: "",
+    contentType: response.headers.get("content-type") ?? "",
+    xRobotsTag: response.headers.get("x-robots-tag") ?? "",
+  };
+}
+
+async function fetchText(
+  rawUrl: string,
+  policy: Policy,
+  options?: OpenAuditOptions,
+): Promise<FetchedText> {
   try {
     let current = new URL(rawUrl);
     let requestUrl = rawUrl;
     for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
       if (!(await destinationAllowed(current, policy))) return EMPTY_FETCH;
-      const response = await openAudit(requestUrl, current, policy);
-      if (response.status >= 300 && response.status < 400) {
-        const location = response.headers.get("location");
-        await response.body?.cancel().catch(() => undefined);
-        if (!location || hop === MAX_REDIRECTS) return EMPTY_FETCH;
-        current = new URL(location, current);
-        requestUrl = current.href;
-        continue;
+      const response = await openAudit(requestUrl, current, policy, options);
+      if (response.status < 300 || response.status >= 400) {
+        return await finishResponse(response, current, policy, options);
       }
-      return await readBody(response, current, policy);
+      const location = response.headers.get("location");
+      await response.body?.cancel().catch(() => undefined);
+      if (!location || hop === MAX_REDIRECTS) return EMPTY_FETCH;
+      current = new URL(location, current);
+      requestUrl = current.href;
     }
     return EMPTY_FETCH;
   } catch {
@@ -109,13 +76,10 @@ async function fetchText(rawUrl: string, policy: Policy): Promise<FetchedText> {
 }
 
 function pageFromFetch(url: string, fetched: FetchedText): PageSnapshot {
-  // Some fetch implementations (including existing test stubs) omit content-type.
-  // Treat that as HTML only when the body looks like HTML; explicit non-HTML wins.
   const contentType = fetched.contentType.toLowerCase();
   const isHtml =
     !contentType ||
-    /(?:^|;)\s*(?:text\/html|application\/xhtml\+xml)\b/i.test(contentType) ||
-    /(?:^|;)\s*text\/plain\b/i.test(contentType);
+    /(?:^|;)\s*(?:text\/html|application\/xhtml\+xml|text\/plain)\b/i.test(contentType);
   return { url, source: fetched.text, isHtml, xRobotsTag: fetched.xRobotsTag };
 }
 
@@ -149,13 +113,7 @@ async function fetchArtifacts(base: string, policy: Policy): Promise<Map<string,
 }
 
 function parseSitemapUrls(sitemap: string): string[] {
-  return [...sitemap.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)]
-    .map((match) => match[1])
-    .filter(Boolean);
-}
-
-function isSitemapIndex(sitemap: string): boolean {
-  return /<sitemapindex\b/i.test(sitemap);
+  return [...sitemap.matchAll(/<loc>\s*([^<]+)\s*<\/loc>/gi)].map((m) => m[1]).filter(Boolean);
 }
 
 function markdownAlternate(source: string, pageUrl: string): string | undefined {
@@ -175,60 +133,84 @@ function markdownAlternate(source: string, pageUrl: string): string | undefined 
   }
 }
 
-/** Rewrite a sitemap <loc> onto the target's origin: keep the path, replace scheme, host and port. */
-function resolveOnTarget(rawUrl: string, target: URL): string | undefined {
-  try {
-    const loc = new URL(rawUrl, target.href);
-    return `${target.origin}${loc.pathname}${loc.search}${loc.hash}`;
-  } catch {
-    return undefined;
-  }
+interface PageFetchOutcome {
+  page?: PageSnapshot;
+  blocked?: boolean;
+  blockedReason?: string;
 }
 
-// prettier-ignore
-async function fetchSitemapPages(base: string, sitemap: string, policy: Policy): Promise<PageSnapshot[]> {
+function outcomeFromFetch(url: string, fetched: FetchedText): PageFetchOutcome {
+  if (isWafChallenge(fetched)) {
+    return {
+      blocked: true,
+      blockedReason: `HTTP ${fetched.status} WAF/bot-challenge page detected on ${url}`,
+    };
+  }
+  const page = pageFromFetch(url, fetched);
+  return fetched.text && page.isHtml ? { page } : {};
+}
+
+async function fetchHtmlPage(
+  url: string,
+  policy: Policy,
+  mirrors: string[],
+): Promise<PageFetchOutcome> {
+  const first = await fetchText(url, policy, { headers: { accept: HTML_ACCEPT } });
+  if (isWafChallenge(first)) return outcomeFromFetch(url, first);
+  if (first.status >= 200 && first.status < 400 && isMarkdownContentType(first.contentType)) {
+    if (first.text && !mirrors.includes(url)) mirrors.push(url);
+    const retry = await fetchText(url, policy, {
+      headers: { "user-agent": BROWSER_USER_AGENT, accept: HTML_ACCEPT },
+    });
+    return outcomeFromFetch(url, retry);
+  }
+  return outcomeFromFetch(url, first);
+}
+
+async function fetchSitemapPages(base: string, sitemap: string, policy: Policy, mirrors: string[]) {
   const pages: PageSnapshot[] = [];
-  const home = await fetchText(base, policy);
-  if (home.text && pageFromFetch(base, home).isHtml) pages.push(pageFromFetch(base, home));
+  const home = await fetchHtmlPage(base, policy, mirrors);
+  if (home.blocked) return { pages, blocked: true, blockedReason: home.blockedReason };
+  if (home.page) pages.push(home.page);
   let target: URL;
   try {
     target = new URL(base);
   } catch {
-    return pages;
+    return { pages, blocked: false };
   }
   const seen = new Set<string>([target.href]);
   const sitemapUrls = parseSitemapUrls(sitemap);
-  const pageUrls = isSitemapIndex(sitemap)
-    ? (
-        await Promise.all(
-          sitemapUrls.slice(0, 4).map(async (rawUrl) => {
-            const url = resolveOnTarget(rawUrl, target);
-            if (!url) return [];
-            return parseSitemapUrls((await fetchText(url, policy)).text);
-          }),
-        )
+  const buckets = /<sitemapindex\b/i.test(sitemap)
+    ? await Promise.all(
+        sitemapUrls.slice(0, 4).map(async (rawUrl) => {
+          const url = resolveOnTarget(rawUrl, target);
+          return url ? parseSitemapUrls((await fetchText(url, policy)).text) : [];
+        }),
       )
-        .flat()
-        .slice(0, 4)
-    : sitemapUrls.slice(0, 4);
-  for (const rawUrl of pageUrls) {
-    const url = resolveOnTarget(rawUrl, target);
-    if (!url || seen.has(url)) continue;
+    : [sitemapUrls];
+  for (const url of selectDiverseSitemapUrls(buckets, target, seen, 4)) {
     seen.add(url);
-    const page = await fetchText(url, policy);
-    if (page.text && pageFromFetch(url, page).isHtml) pages.push(pageFromFetch(url, page));
+    const outcome = await fetchHtmlPage(url, policy, mirrors);
+    if (outcome.page) pages.push(outcome.page);
   }
-  return pages;
+  return { pages, blocked: false };
 }
 
-async function fetchMirrors(pages: PageSnapshot[], policy: Policy): Promise<string[]> {
-  const mirrors: string[] = [];
+async function fetchMirrors(
+  pages: PageSnapshot[],
+  policy: Policy,
+  negotiated: string[],
+): Promise<string[]> {
+  const mirrors = [...negotiated];
   for (const page of pages.slice(0, 4)) {
-    const alternate = markdownAlternate(page.source, page.url);
-    const fallbacks = [alternate, `${page.url.replace(/\/$/, "")}.md`];
+    if (mirrors.includes(page.url)) continue;
+    const fallbacks = [
+      markdownAlternate(page.source, page.url),
+      `${page.url.replace(/\/$/, "")}.md`,
+    ];
     if (new URL(page.url).pathname === "/")
       fallbacks.push(`${page.url.replace(/\/$/, "")}/index.md`);
-    for (const mirrorUrl of fallbacks.filter((url): url is string => Boolean(url))) {
+    for (const mirrorUrl of fallbacks.filter((u): u is string => Boolean(u))) {
       const mirror = await fetchText(mirrorUrl, policy);
       if (mirror.status >= 200 && mirror.status < 400 && mirror.text) {
         mirrors.push(mirrorUrl);
@@ -247,18 +229,36 @@ export async function snapshotUrl(siteUrl: string): Promise<TargetSnapshot> {
   } catch {
     return { artifacts: new Map(), pages: [], mirrors: [] };
   }
-  if (target.protocol !== "http:" && target.protocol !== "https:") {
+  if (target.protocol !== "http:" && target.protocol !== "https:")
     return { artifacts: new Map(), pages: [], mirrors: [] };
-  }
   const policy = createFetchPolicy(target);
-  const timer = setTimeout(() => policy.abort(), 20_000);
+  const timer = setTimeout(() => policy.abort(), 25_000);
   timer.unref();
   try {
     const artifacts = await fetchArtifacts(base, policy);
-    const sitemap = artifacts.get("sitemap.xml") ?? "";
-    const pages = await fetchSitemapPages(base, sitemap, policy);
-    const mirrors = await fetchMirrors(pages, policy);
-    return { artifacts, pages, mirrors };
+    const negotiated: string[] = [];
+    const { pages, blocked, blockedReason } = await fetchSitemapPages(
+      base,
+      artifacts.get("sitemap.xml") ?? "",
+      policy,
+      negotiated,
+    );
+    const robots = artifacts.get("robots.txt") ?? "";
+    const [mirrors, botReachability, brokenLinks] = await Promise.all([
+      fetchMirrors(pages, policy, negotiated),
+      probeBotReachability(base, robots, policy, fetchText),
+      blocked ? Promise.resolve([]) : checkBrokenInternalLinks(pages, target, policy, fetchText),
+    ]);
+    return {
+      artifacts,
+      pages,
+      mirrors,
+      blocked,
+      blockedReason,
+      botReachability,
+      brokenLinks,
+      cdnManagedRobots: detectCdnManagedRobots(robots),
+    };
   } finally {
     clearTimeout(timer);
   }

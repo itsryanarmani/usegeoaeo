@@ -1,4 +1,4 @@
-import type { PageSnapshot } from "./types.js";
+import type { BotReachabilityResult, PageSnapshot } from "./types.js";
 import type { analyzePage } from "./analyze-page.js";
 
 export interface CheckContext {
@@ -6,6 +6,10 @@ export interface CheckContext {
   mirrors: string[];
   pages: PageSnapshot[];
   blockedAiAgents: string[];
+  blockedLiveBots: BotReachabilityResult[];
+  botReachability: BotReachabilityResult[];
+  brokenLinks: string[];
+  cdnManagedRobots: boolean;
   sharedCanonical: string | undefined;
   pageSignals: ReturnType<typeof analyzePage>[];
   jsonTypes: string[];

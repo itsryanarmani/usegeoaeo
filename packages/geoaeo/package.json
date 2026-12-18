@@ -1,6 +1,6 @@
 {
   "name": "geoaeo",
-  "version": "0.8.5",
+  "version": "0.9.0",
   "mcpName": "io.github.itsryanarmani/geoaeo",
   "description": "SEO, GEO, and AEO site audits with llms.txt, JSON-LD, sitemap generators, framework scaffolding, and MCP tools.",
   "type": "module",

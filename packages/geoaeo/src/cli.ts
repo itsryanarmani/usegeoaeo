@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 import { Command } from "commander";
 import { assertAllowedPath, readAllowedRoots } from "./allowed-roots.js";
-import { auditTarget, formatAuditReport } from "./audit.js";
+import { readFile } from "node:fs/promises";
+import { auditFleet, auditTarget, formatAuditReport, formatFleetReport } from "./audit.js";
 import { PKG_NAME, VERSION } from "./constants.js";
 import { initProject } from "./commands/init.js";
 import { generateArtifact, GENERATED_ARTIFACTS, type GeneratedArtifact } from "./commands/gen.js";
@@ -13,6 +14,61 @@ async function assertCliPath(input: string, allowHttpUrl = false): Promise<void>
   await assertAllowedPath(input, readAllowedRoots(), allowHttpUrl);
 }
 
+interface AuditCliOptions {
+  fleet?: string;
+  concurrency: string;
+  json?: boolean;
+  ci?: boolean;
+  minScore: string;
+}
+
+async function resolveAuditTargets(targets: string[], fleetFile?: string): Promise<string[]> {
+  const list = [...targets];
+  if (fleetFile) {
+    await assertCliPath(fleetFile);
+    const raw = await readFile(fleetFile, "utf8");
+    for (const line of raw.split(/\r?\n/)) {
+      const clean = line.replace(/#.*$/, "").trim();
+      if (clean) list.push(clean);
+    }
+  }
+  if (list.length === 0) throw new Error("audit: pass at least one target or --fleet <file>");
+  await Promise.all(list.map((item) => assertCliPath(item, true)));
+  return list;
+}
+
+async function runSingleAudit(
+  target: string,
+  options: AuditCliOptions,
+  min: number,
+): Promise<void> {
+  const report = await auditTarget(target);
+  process.stdout.write(
+    options.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatAuditReport(report)}\n`,
+  );
+  if (!options.ci || (!report.blocked && report.score >= min)) return;
+  const msg = report.blocked
+    ? `geoaeo: target ${report.target} was blocked by WAF/bot challenge\n`
+    : `geoaeo: score ${report.score} is below the required ${min}\n`;
+  process.stderr.write(msg);
+  process.exitCode = 1;
+}
+
+async function runFleetAudit(list: string[], options: AuditCliOptions, min: number): Promise<void> {
+  const fleet = await auditFleet(list, { concurrency: Number(options.concurrency) || 4 });
+  process.stdout.write(
+    options.json ? `${JSON.stringify(fleet, null, 2)}\n` : `${formatFleetReport(fleet)}\n`,
+  );
+  if (!options.ci) return;
+  const failing = fleet.results.filter((entry) => entry.blocked || entry.score < min);
+  if (failing.length > 0) {
+    process.stderr.write(
+      `geoaeo: ${failing.length}/${fleet.targets} target(s) failed (--min-score ${min})\n`,
+    );
+    process.exitCode = 1;
+  }
+}
+
 const program = new Command();
 
 program
@@ -21,24 +77,18 @@ program
   .description("GEO and AEO site artifacts for answer engines and agents.");
 
 program
-  .command("audit <target>")
-  .description("Audit a live URL or local site directory.")
+  .command("audit [targets...]")
+  .description("Audit one or more live URLs or local site directories.")
+  .option("--fleet <file>", "newline-delimited file of domains/URLs to audit")
+  .option("--concurrency <n>", "concurrent audits in fleet mode", "4")
   .option("--json", "print JSON instead of the report")
-  .option("--ci", "exit non-zero when the score is below --min-score")
+  .option("--ci", "exit non-zero when any score is below --min-score")
   .option("--min-score <n>", "minimum passing score for --ci", "90")
-  .action(async (target: string, options: { json?: boolean; ci?: boolean; minScore: string }) => {
-    await assertCliPath(target, true);
-    const report = await auditTarget(target);
-    process.stdout.write(
-      options.json ? `${JSON.stringify(report, null, 2)}\n` : `${formatAuditReport(report)}\n`,
-    );
-    if (options.ci) {
-      const min = Number(options.minScore);
-      if (report.score < min) {
-        process.stderr.write(`geoaeo: score ${report.score} is below the required ${min}\n`);
-        process.exitCode = 1;
-      }
-    }
+  .action(async (targets: string[], options: AuditCliOptions) => {
+    const list = await resolveAuditTargets(targets, options.fleet);
+    const min = Number(options.minScore);
+    if (list.length === 1 && !options.fleet) await runSingleAudit(list[0], options, min);
+    else await runFleetAudit(list, options, min);
   });
 
 program

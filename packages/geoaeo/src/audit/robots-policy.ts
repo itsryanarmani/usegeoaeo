@@ -80,3 +80,26 @@ export function blockedAgents(robotsTxt: string, agents: readonly string[], path
   const groups = parseGroups(robotsTxt);
   return agents.filter((agent) => disallowsPath(rulesForAgent(groups, agent), path));
 }
+
+export const LIVE_AI_BOTS = [
+  "GPTBot",
+  "OAI-SearchBot",
+  "ChatGPT-User",
+  "ClaudeBot",
+  "PerplexityBot",
+  "Google-Extended",
+  "meta-webindexer",
+] as const;
+
+/**
+ * Detects Cloudflare-managed or CDN-injected robots.txt blocks that override
+ * the site's own robots policy and disallow AI bots.
+ */
+export function detectCdnManagedRobots(robotsTxt: string): boolean {
+  if (!robotsTxt) return false;
+  const hasManagedMarker =
+    /#\s*BEGIN\s+Cloudflare\s+Managed\s+content/i.test(robotsTxt) ||
+    /Content-Signal\s*:/i.test(robotsTxt);
+  if (!hasManagedMarker) return false;
+  return blockedAgents(robotsTxt, LIVE_AI_BOTS).length > 0;
+}

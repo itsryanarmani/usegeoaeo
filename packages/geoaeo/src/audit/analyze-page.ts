@@ -3,6 +3,12 @@ import type { PageSignals } from "./types.js";
 import { extractSourceProse } from "./source-prose.js";
 import { extractJsonLd, type JsonLdFacts } from "./jsonld-facts.js";
 import { sourceHas } from "./utils.js";
+import {
+  checkHtmlQuestionFirstH2,
+  checkHtmlRawContent,
+  checkHtmlSemanticA11y,
+  PAGE_SIGNAL_KEYS,
+} from "./analyze-aeo.js";
 
 interface HtmlContext {
   source: string;
@@ -87,6 +93,9 @@ function htmlSignalValue(key: keyof PageSignals, ctx: HtmlContext): PageSignals[
     directAnswer: () => ctx.firstParagraph.length >= 40 && ctx.firstParagraph.length <= 600,
     wordCount: () => countWords(ctx.prose),
     questionHeadings: () => ctx.questionHeadings,
+    questionFirstH2: () => checkHtmlQuestionFirstH2(ctx.$),
+    rawHtmlContent: () => checkHtmlRawContent(ctx.$, ctx.prose),
+    semanticA11y: () => checkHtmlSemanticA11y(ctx.$),
     freshness: () => checkHtmlFreshness(ctx),
     author: () => checkHtmlAuthor(ctx),
     headingOrder: () => ctx.$("h1").length === 1 && ctx.$("h2").length >= 1,
@@ -106,7 +115,8 @@ function checkHtmlFreshness(ctx: HtmlContext): boolean {
     ).length > 0
   )
     return true;
-  if (/(updated|published|last modified|posted)[^.]{0,40}\b20\d{2}\b/i.test(ctx.top)) return true;
+  if (/(updated|published|last modified|posted|as of)[^.]{0,40}\b20\d{2}\b/i.test(ctx.top))
+    return true;
   return ctx.jsonLdTypes.length > 0 && /"date(Published|Modified)"/i.test(ctx.source);
 }
 
@@ -167,36 +177,7 @@ function checkHtmlImageAlt(ctx: HtmlContext): boolean {
 
 function analyzeHtml(source: string): PageSignals {
   const ctx = buildHtmlContext(source);
-  const keys: Array<keyof PageSignals> = [
-    "title",
-    "description",
-    "canonical",
-    "canonicalHref",
-    "og",
-    "twitter",
-    "jsonLd",
-    "jsonLdTypes",
-    "jsonLdBlocks",
-    "jsonLdParseOk",
-    "faqJsonLd",
-    "favicon",
-    "viewport",
-    "imageSized",
-    "lang",
-    "h1",
-    "earlyFaq",
-    "faqSection",
-    "directAnswer",
-    "wordCount",
-    "questionHeadings",
-    "freshness",
-    "author",
-    "headingOrder",
-    "imageAlt",
-    "metaRobotsOk",
-    "hreflang",
-    "aiSummary",
-  ];
+  const keys = PAGE_SIGNAL_KEYS;
   const result = {} as PageSignals;
   for (const key of keys) result[key] = htmlSignalValue(key, ctx) as never;
   return result;
@@ -259,11 +240,14 @@ function sourceSignalValue(key: keyof PageSignals, source: string): PageSignals[
     // differ only in how they get the string they count.
     wordCount: () => countWords(extractSourceProse(source)),
     questionHeadings: () => /<h[23][^>]*>[^<]*\?/i.test(source),
+    questionFirstH2: () => /<h2[^>]*>[^<]*\?/i.test(source),
+    rawHtmlContent: () => true,
+    semanticA11y: () => /<(?:main|article|nav|header|section)\b/i.test(source),
     freshness: () =>
       sourceHas(source, [
         /date(Published|Modified)/i,
         /<time[\s>]/i,
-        /(updated|published|last modified)[^.]{0,40}\b20\d{2}\b/i,
+        /(updated|published|last modified|as of)[^.]{0,40}\b20\d{2}\b/i,
       ]),
     author: () =>
       sourceHas(source, [
@@ -291,36 +275,7 @@ function checkSourceImageSized(source: string): boolean {
 }
 
 function analyzeSource(source: string): PageSignals {
-  const keys: Array<keyof PageSignals> = [
-    "title",
-    "description",
-    "canonical",
-    "canonicalHref",
-    "og",
-    "twitter",
-    "jsonLd",
-    "jsonLdTypes",
-    "jsonLdBlocks",
-    "jsonLdParseOk",
-    "faqJsonLd",
-    "favicon",
-    "viewport",
-    "imageSized",
-    "lang",
-    "h1",
-    "earlyFaq",
-    "faqSection",
-    "directAnswer",
-    "wordCount",
-    "questionHeadings",
-    "freshness",
-    "author",
-    "headingOrder",
-    "imageAlt",
-    "metaRobotsOk",
-    "hreflang",
-    "aiSummary",
-  ];
+  const keys = PAGE_SIGNAL_KEYS;
   const result = {} as PageSignals;
   for (const key of keys) result[key] = sourceSignalValue(key, source) as never;
   return result;

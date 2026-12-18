@@ -3,6 +3,31 @@ import https from "node:https";
 import * as dns from "node:dns/promises";
 import { PassThrough, pipeline, Readable } from "node:stream";
 import zlib from "node:zlib";
+import { VERSION } from "../constants.js";
+
+export const DEFAULT_USER_AGENT = `Mozilla/5.0 (compatible; geoaeo/${VERSION}; +https://usegeoaeo.com)`;
+export const BROWSER_USER_AGENT =
+  "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+export const HTML_ACCEPT = "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8";
+
+export interface OpenAuditOptions {
+  method?: "GET" | "HEAD";
+  headers?: Record<string, string>;
+}
+
+function buildRequestHeaders(extra?: Record<string, string>): Record<string, string> {
+  const merged: Record<string, string> = {
+    "user-agent": DEFAULT_USER_AGENT,
+    accept: "*/*",
+  };
+  if (extra) {
+    for (const [key, value] of Object.entries(extra)) {
+      merged[key.toLowerCase()] = value;
+    }
+  }
+  return merged;
+}
+
 import { BlockList, isIP } from "node:net";
 export const MAX_RESPONSE_BYTES = 2 * 1024 * 1024;
 export const MAX_AUDIT_BYTES = 8 * 1024 * 1024;
@@ -164,12 +189,14 @@ function responseFrom(incoming: http.IncomingMessage): Response {
   return new Response(body, { status: incoming.statusCode ?? 0, headers });
 }
 // prettier-ignore
-function pinnedRequest(current: URL, addresses: PinnedAddress[], signal: AbortSignal): Promise<Response> {
+function pinnedRequest(current: URL, addresses: PinnedAddress[], signal: AbortSignal, options?: OpenAuditOptions): Promise<Response> {
   const lib = current.protocol === "https:" ? https : http;
   const hostname = bareHost(current.hostname);
+  const method = options?.method ?? "GET";
+  const headers = { ...buildRequestHeaders(options?.headers), host: current.host };
   return new Promise((resolve, reject) => {
     // prettier-ignore
-    const req = lib.request({ hostname, port: current.port || undefined, path: `${current.pathname}${current.search}`, method: "GET", headers: { host: current.host }, servername: hostname, signal, lookup: (_hostname, options, callback) => lookupPinned(addresses, options, callback) }, (incoming) => {
+    const req = lib.request({ hostname, port: current.port || undefined, path: `${current.pathname}${current.search}`, method, headers, servername: hostname, signal, lookup: (_hostname, options, callback) => lookupPinned(addresses, options, callback) }, (incoming) => {
       try {
         resolve(responseFrom(incoming));
       } catch (error) {
@@ -187,16 +214,21 @@ function pinnedRequest(current: URL, addresses: PinnedAddress[], signal: AbortSi
   });
 }
 // prettier-ignore
-export async function openAudit(requestUrl: string, current: URL, policy: AuditFetchPolicy): Promise<Response> {
+export async function openAudit(requestUrl: string, current: URL, policy: AuditFetchPolicy, options?: OpenAuditOptions): Promise<Response> {
   // The budget is shared across the whole audit, so a spent budget stops new
   // connections instead of opening one only to cancel it.
   if (policy.bytes >= MAX_AUDIT_BYTES) throw new Error("budget-spent");
   const signal = AbortSignal.any([policy.signal, AbortSignal.timeout(8000)]);
   if (globalThis.fetch !== nativeFetch || onWorkers())
-    return fetch(requestUrl, { redirect: "manual", signal });
+    return fetch(requestUrl, {
+      method: options?.method ?? "GET",
+      headers: buildRequestHeaders(options?.headers),
+      redirect: "manual",
+      signal,
+    });
   const pinned = policy.dnsCache.get(hostKey(current.hostname));
   if (!pinned || pinned.length === 0) throw new Error("unpinned");
-  return pinnedRequest(current, pinned, signal);
+  return pinnedRequest(current, pinned, signal, options);
 }
 function chunkFits(size: number, value: Uint8Array, policy: AuditFetchPolicy): boolean {
   policy.bytes += value.byteLength;
