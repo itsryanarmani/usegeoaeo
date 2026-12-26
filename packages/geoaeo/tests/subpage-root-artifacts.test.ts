@@ -7,7 +7,9 @@ import { auditTarget } from "../src/audit.js";
 // 2. A docs site under /docs loses its own /docs/llms.txt to the root file.
 // 3. An app answers 200 with HTML for every path, which hides the root file.
 // 4. Large HTML answers use up the byte budget before the page is read.
-// 5. The root sitemap pulls other pages in, so their content scores this page.
+// 5. An app under /docs answers 200 with HTML for unknown paths, and its own
+//    /docs/sitemap.xml is then ignored.
+// 6. The root sitemap pulls other pages in, so their content scores this page.
 
 const PAGE =
   "<!doctype html><html><head><title>A page</title></head><body><h1>Bare</h1></body></html>";
@@ -67,13 +69,14 @@ it("still reads the page when each HTML answer is large", async () => {
   expect(passed(report, "robots")).toBe(true);
 });
 
-it("keeps the files a site publishes under its own path", async () => {
-  const base = await serve({
+it.each([undefined, PAGE])("keeps the files a site publishes under its own path", async (other) => {
+  const files = {
     ...root,
     "/docs": PAGE,
     "/docs/sitemap.xml": "<urlset><url><loc>https://example.com/docs/rich</loc></url></urlset>",
     "/docs/rich": RICH,
-  });
+  };
+  const base = await serve(files, other);
   const report = await auditTarget(`${base}/docs`);
   expect(report.pages).toEqual([`${base}/docs`, `${base}/docs/rich`]);
 });

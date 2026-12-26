@@ -24,6 +24,15 @@ const EMPTY_FETCH: FetchedText = {
 };
 const MAX_REDIRECTS = 5;
 
+/** `skipBody` drops an answer before its body counts against the byte budget. */
+interface FetchOptions extends OpenAuditOptions {
+  skipBody?: (response: Response) => boolean;
+}
+
+const isErrorAnswer = (response: Response) => response.status >= 400;
+const isErrorOrHtml = (response: Response) =>
+  isErrorAnswer(response) || /\bhtml\b/i.test(response.headers.get("content-type") ?? "");
+
 function isMarkdownContentType(contentType: string): boolean {
   return /(?:^|;)\s*text\/markdown\b/i.test(contentType);
 }
@@ -43,8 +52,12 @@ async function finishResponse(
   response: Response,
   current: URL,
   policy: Policy,
-  options?: OpenAuditOptions,
+  options?: FetchOptions,
 ): Promise<FetchedText> {
+  if (options?.skipBody?.(response)) {
+    await response.body?.cancel().catch(() => undefined);
+    return EMPTY_FETCH;
+  }
   if (options?.method !== "HEAD") return readBody(response, current, policy);
   await response.body?.cancel().catch(() => undefined);
   return {
@@ -58,7 +71,7 @@ async function finishResponse(
 async function fetchText(
   rawUrl: string,
   policy: Policy,
-  options?: OpenAuditOptions,
+  options?: FetchOptions,
 ): Promise<FetchedText> {
   try {
     let current = new URL(rawUrl);
@@ -89,9 +102,14 @@ function pageFromFetch(url: string, fetched: FetchedText): PageSnapshot {
   return { url, source: fetched.text, isHtml, xRobotsTag: fetched.xRobotsTag };
 }
 
-async function fetchSingleArtifact(base: string, paths: string[], policy: Policy): Promise<string> {
+async function fetchSingleArtifact(
+  base: string,
+  paths: string[],
+  policy: Policy,
+  skipBody = isErrorAnswer,
+): Promise<string> {
   for (const artifactPath of paths) {
-    const result = await fetchText(`${base}${artifactPath}`, policy);
+    const result = await fetchText(`${base}${artifactPath}`, policy, { skipBody });
     if (result.status >= 200 && result.status < 400 && result.text) return result.text;
   }
   return "";
@@ -100,14 +118,13 @@ async function fetchSingleArtifact(base: string, paths: string[], policy: Policy
 /**
  * Site files live at the origin, so auditing `/learn.html` must read
  * `/robots.txt`, not `/learn.html/robots.txt`. A site under a path, such as
- * `/docs`, keeps its own files first. When the app answers every path with
- * HTML, `answersAll` skips the lookups under the path.
+ * `/docs`, keeps its own files first. An HTML answer under the path is an app
+ * page, not a site file.
  */
 async function fetchArtifacts(
   target: URL,
   base: string,
   policy: Policy,
-  answersAll: boolean,
 ): Promise<{ artifacts: Map<string, string>; ownSitemap: boolean }> {
   const artifactPaths: Array<[string, string[]]> = [
     ["llms.txt", ["/llms.txt"]],
@@ -125,8 +142,9 @@ async function fetchArtifacts(
   let ownSitemap = true;
   const entries = await Promise.all(
     artifactPaths.map(async ([name, paths]): Promise<[string, string]> => {
-      const own = answersAll ? "" : await fetchSingleArtifact(base, paths, policy);
-      if (target.pathname === "/" || (own && !looksLikeHtmlDocument(own))) return [name, own];
+      if (target.pathname === "/") return [name, await fetchSingleArtifact(base, paths, policy)];
+      const own = await fetchSingleArtifact(base, paths, policy, isErrorOrHtml);
+      if (own && !looksLikeHtmlDocument(own)) return [name, own];
       if (name === "sitemap.xml") ownSitemap = false;
       return [name, await fetchSingleArtifact(target.origin, paths, policy)];
     }),
@@ -267,9 +285,7 @@ export async function snapshotUrl(siteUrl: string): Promise<TargetSnapshot> {
     const negotiated: string[] = [];
     // The page comes first, so site files cannot use up its time or bytes.
     const home = await fetchHtmlPage(base, policy, negotiated);
-    const probe = target.pathname === "/" ? "" : `${base}/geoaeo-no-such-page`;
-    const answersAll = probe !== "" && (await fetchText(probe, policy)).status === 200;
-    const { artifacts, ownSitemap } = await fetchArtifacts(target, base, policy, answersAll);
+    const { artifacts, ownSitemap } = await fetchArtifacts(target, base, policy);
     const { pages, blocked, blockedReason } = await fetchSitemapPages(
       { base, home },
       // The root sitemap lists other pages. Their content must not score this one.
