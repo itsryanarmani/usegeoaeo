@@ -115,6 +115,9 @@ async function fetchSingleArtifact(
   return "";
 }
 
+/** Crawlers read these only at the origin (RFC 9309, RFC 8615). */
+const isOriginOnly = (path: string) => path === "/robots.txt" || path.startsWith("/.well-known/");
+
 /**
  * Site files live at the origin, so auditing `/learn.html` must read
  * `/robots.txt`, not `/learn.html/robots.txt`. A site under a path, such as
@@ -142,7 +145,8 @@ async function fetchArtifacts(
   let ownSitemap = true;
   const entries = await Promise.all(
     artifactPaths.map(async ([name, paths]): Promise<[string, string]> => {
-      if (target.pathname === "/") return [name, await fetchSingleArtifact(base, paths, policy)];
+      if (target.pathname === "/" || paths.some(isOriginOnly))
+        return [name, await fetchSingleArtifact(target.origin, paths, policy)];
       const own = await fetchSingleArtifact(base, paths, policy, isErrorOrHtml);
       if (own && !looksLikeHtmlDocument(own)) return [name, own];
       if (name === "sitemap.xml") ownSitemap = false;
