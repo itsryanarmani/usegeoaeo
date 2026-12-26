@@ -100,7 +100,7 @@ export function schemaValidDetails(ctx: CheckContext): string {
 }
 
 /** A body that opens as an HTML document is an error or login page, not the artifact. */
-function looksLikeHtmlDocument(text: string): boolean {
+export function looksLikeHtmlDocument(text: string): boolean {
   return /^\s*(?:<!--[\s\S]*?-->\s*)*(?:<!doctype\s+html|<html)[\s>]/i.test(text);
 }
 
