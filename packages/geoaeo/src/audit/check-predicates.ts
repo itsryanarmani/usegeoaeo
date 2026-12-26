@@ -1,5 +1,5 @@
 import type { PageSignals, PageSnapshot } from "./types.js";
-import { ANSWERABILITY_WORD_FLOOR, LLMS_FULL_MIN_CHARS } from "./constants.js";
+import { ANSWERABILITY_WORD_FLOOR, LLMS_FULL_MIN_CHARS, ROUTE_BACKED } from "./constants.js";
 import type { CheckContext } from "./check-types.js";
 
 export function headerNoindex(pages: PageSnapshot[]): boolean {
@@ -117,11 +117,13 @@ function isMarkdownDoc(text: string): boolean {
 }
 
 export function isShortSiteMap(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   const text = body ?? "";
   return /generateLlms/i.test(text) || isMarkdownDoc(text);
 }
 
 export function isFullSiteMap(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   const text = (body ?? "").replace(/^\uFEFF/, "").trim();
   return (
     /generateLlmsFull/i.test(text) || (isMarkdownDoc(text) && text.length >= LLMS_FULL_MIN_CHARS)
@@ -130,10 +132,12 @@ export function isFullSiteMap(body: string | undefined): boolean {
 
 /** A sitemap index file is as much a sitemap as a urlset is. */
 export function isSitemapXml(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   return /<urlset|<sitemapindex|generateSitemap|sitemap\s*\(/i.test(body ?? "");
 }
 
 export function isRobotsPolicy(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   const text = body ?? "";
   // generateRobots() output always ends with a Sitemap line, so source that
   // names the call counts even though it contains no directives itself.
@@ -143,11 +147,13 @@ export function isRobotsPolicy(body: string | undefined): boolean {
 }
 
 export function isWebmcpManifest(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   return /generateWebmcp|"tools"\s*:|tools\s*[:=]/i.test(body ?? "");
 }
 
 /** ai.txt is sectioned text. A directory audit may instead read the route source. */
 export function isAiTxt(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   const text = body ?? "";
   return (
     /generateAiTxt/i.test(text) || (/\[identity\]/i.test(text) && /\[permissions\]/i.test(text))
