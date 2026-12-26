@@ -193,8 +193,7 @@ async function fetchHtmlPage(
 }
 
 async function fetchSitemapPages(
-  base: string,
-  home: PageFetchOutcome,
+  { base, home }: { base: string; home: PageFetchOutcome },
   sitemap: string,
   policy: Policy,
   mirrors: string[],
@@ -272,8 +271,7 @@ export async function snapshotUrl(siteUrl: string): Promise<TargetSnapshot> {
     const answersAll = probe !== "" && (await fetchText(probe, policy)).status === 200;
     const { artifacts, ownSitemap } = await fetchArtifacts(target, base, policy, answersAll);
     const { pages, blocked, blockedReason } = await fetchSitemapPages(
-      base,
-      home,
+      { base, home },
       // The root sitemap lists other pages. Their content must not score this one.
       ownSitemap ? (artifacts.get("sitemap.xml") ?? "") : "",
       policy,
