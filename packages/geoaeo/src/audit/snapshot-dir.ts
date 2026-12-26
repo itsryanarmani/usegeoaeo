@@ -1,8 +1,14 @@
 import path from "node:path";
 import type { PageSnapshot, TargetSnapshot } from "./types.js";
-import { PAGE_EXTENSIONS } from "./constants.js";
+import { PAGE_EXTENSIONS, ROUTE_BACKED } from "./constants.js";
 import { detectCdnManagedRobots } from "./robots-policy.js";
-import { findArtifact, readOptional, walkFiles } from "./utils.js";
+import { findArtifact, isRouteFile, readOptional, walkFiles } from "./utils.js";
+
+async function readArtifactFile(file: string | undefined): Promise<string> {
+  if (!file) return "";
+  if (isRouteFile(file)) return ROUTE_BACKED;
+  return readOptional(file);
+}
 
 async function collectArtifacts(files: string[]): Promise<Map<string, string>> {
   const artifactNames = [
@@ -19,7 +25,7 @@ async function collectArtifacts(files: string[]): Promise<Map<string, string>> {
       name === "webmcp.json"
         ? (findArtifact(files, name) ?? findArtifact(files, "webmcp"))
         : findArtifact(files, name);
-    artifacts.set(name === "webmcp.json" ? "webmcp" : name, await readOptional(file));
+    artifacts.set(name === "webmcp.json" ? "webmcp" : name, await readArtifactFile(file));
   }
   const wellKnown: Array<[string, RegExp]> = [
     ["mcp-card", /well-known\/mcp\/server-card\.json|well-known\/mcp\.json/i],
@@ -30,7 +36,7 @@ async function collectArtifacts(files: string[]): Promise<Map<string, string>> {
   ];
   for (const [key, pattern] of wellKnown) {
     const file = files.find((candidate) => pattern.test(candidate.replaceAll("\\", "/")));
-    artifacts.set(key, await readOptional(file));
+    artifacts.set(key, await readArtifactFile(file));
   }
   return artifacts;
 }

@@ -11,6 +11,7 @@ import {
   headerNoindex,
   schemaValidDetails,
 } from "./check-predicates.js";
+import { ROUTE_BACKED } from "./constants.js";
 
 const ARTIFACT_ALIASES: Array<[string, string]> = [
   ["__llms", "llms.txt"],
@@ -76,6 +77,12 @@ function noindexReasons(header: boolean, meta: boolean): string {
     meta ? "noindex set by meta tag" : "",
   ];
   return reasons.filter((reason) => reason.length > 0).join("; ");
+}
+
+function routeBackedDetail(key: string, ctx: CheckContext, fallback: string): string {
+  return ctx.artifacts.get(key) === ROUTE_BACKED
+    ? "Route handler found; body not verified from source."
+    : fallback;
 }
 
 function botReachabilityDetails(ctx: CheckContext, fallback: string): string {

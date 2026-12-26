@@ -15,6 +15,10 @@ export async function walkFiles(directory: string): Promise<string[]> {
   return files;
 }
 
+export function isRouteFile(filePath: string): boolean {
+  return /\/route\.[jt]sx?$/.test(filePath.replaceAll("\\", "/"));
+}
+
 export function findArtifact(files: string[], name: string): string | undefined {
   return files.find((file) => {
     const relative = file.replaceAll("\\", "/");

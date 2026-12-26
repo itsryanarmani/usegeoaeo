@@ -1,3 +1,5 @@
+import { ROUTE_BACKED } from "./constants.js";
+
 function asRecord(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -89,6 +91,7 @@ export function isValidPoppyJson(text: string): boolean {
  * same way generateLlms counts for llms.txt.
  */
 export function isPoppyDocument(body: string | undefined): boolean {
+  if (body === ROUTE_BACKED) return true;
   const text = body ?? "";
   return /generatePoppy/i.test(text) || isValidPoppyJson(text);
 }

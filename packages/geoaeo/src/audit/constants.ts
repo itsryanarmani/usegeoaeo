@@ -1,4 +1,7 @@
 export const SKIPPED_DIRS = new Set([".git", "node_modules", ".next", "dist", "coverage"]);
+
+/** Sentinel stored when an artifact file is a route handler rather than a static body. */
+export const ROUTE_BACKED = "\0route-backed";
 export const PAGE_EXTENSIONS = new Set([".html", ".htm", ".tsx", ".jsx", ".mdx"]);
 
 /**
