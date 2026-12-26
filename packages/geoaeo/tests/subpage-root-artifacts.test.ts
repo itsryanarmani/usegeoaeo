@@ -9,7 +9,9 @@ import { auditTarget } from "../src/audit.js";
 // 4. Large HTML answers use up the byte budget before the page is read.
 // 5. An app under /docs answers 200 with HTML for unknown paths, and its own
 //    /docs/sitemap.xml is then ignored.
-// 6. The root sitemap pulls other pages in, so their content scores this page.
+// 6. /docs/robots.txt hides the real /robots.txt, which crawlers use.
+// 7. A query on the root URL ends up in the file address.
+// 8. The root sitemap pulls other pages in, so their content scores this page.
 
 const PAGE =
   "<!doctype html><html><head><title>A page</title></head><body><h1>Bare</h1></body></html>";
@@ -79,4 +81,16 @@ it.each([undefined, PAGE])("keeps the files a site publishes under its own path"
   const base = await serve(files, other);
   const report = await auditTarget(`${base}/docs`);
   expect(report.pages).toEqual([`${base}/docs`, `${base}/docs/rich`]);
+});
+
+it("trusts only the robots.txt at the origin", async () => {
+  const files = { ...root, "/docs": PAGE, "/docs/robots.txt": root["/robots.txt"] };
+  const base = await serve({ ...files, "/robots.txt": "User-agent: *\nDisallow: /" });
+  expect(passed(await auditTarget(`${base}/docs`), "robots")).toBe(false);
+});
+
+it("finds the root files when the address has a query", async () => {
+  const base = await serve({ ...root, "/?ref=a": PAGE });
+  const report = await auditTarget(`${base}/?ref=a`);
+  for (const id of ["robots", "llms", "sitemap"]) expect(passed(report, id), id).toBe(true);
 });
