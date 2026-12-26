@@ -11,29 +11,52 @@ import {
 /** How the checklist maps onto the audit score, and what geoaeo does not do. */
 
 const auditChecks = [
-  { id: "llms", label: "/llms.txt", weight: 10, section: "4.1" },
-  { id: "llms-full", label: "/llms-full.txt", weight: 10, section: "4.2" },
-  { id: "sitemap", label: "/sitemap.xml", weight: 10, section: "9.1" },
-  { id: "robots", label: "/robots.txt", weight: 8, section: "9.2" },
-  { id: "title", label: "Page titles", weight: 6, section: "2.2" },
-  { id: "description", label: "Meta descriptions", weight: 6, section: "2.2" },
-  { id: "canonical", label: "Canonical links", weight: 6, section: "8.1" },
-  { id: "open-graph", label: "Open Graph tags", weight: 5, section: "10.1" },
-  { id: "twitter", label: "Twitter tags", weight: 4, section: "10.2" },
-  { id: "json-ld", label: "JSON-LD", weight: 10, section: "3" },
-  { id: "webmcp", label: "WebMCP manifest", weight: 8, section: "6" },
-  { id: "markdown", label: "Markdown mirrors", weight: 6, section: "5" },
-  { id: "answer-first", label: "Answer-first content", weight: 11, section: "7.1" },
+  { id: "llms", label: "/llms.txt", weight: 2, section: "4.1" },
+  { id: "llms-full", label: "/llms-full.txt", weight: 2, section: "4.2" },
+  { id: "ai-txt", label: "/ai.txt", weight: 1, section: "4.3" },
+  { id: "sitemap", label: "/sitemap.xml", weight: 5, section: "9.1" },
+  { id: "robots", label: "/robots.txt", weight: 1, section: "9.2" },
+  { id: "webmcp", label: "WebMCP manifest", weight: 2, section: "6.1" },
+  { id: "ai-crawlers", label: "AI crawler access", weight: 3, section: "1.2" },
+  { id: "bot-reachability", label: "AI bot reachability", weight: 4, section: "—" },
+  { id: "markdown", label: "Markdown mirrors", weight: 4, section: "5.1" },
+  { id: "mcp-card", label: "MCP server card", weight: 2, section: "—" },
+  { id: "agent-card", label: "Agent card", weight: 2, section: "—" },
+  { id: "poppy", label: "Poppy discovery", weight: 2, section: "—" },
+  { id: "agent-skills", label: "Agent skills", weight: 1, section: "—" },
+  { id: "api-catalog", label: "API catalog", weight: 2, section: "—" },
+  { id: "title", label: "Page titles", weight: 3, section: "2.2" },
+  { id: "description", label: "Meta descriptions", weight: 3, section: "2.2" },
+  { id: "ai-summary", label: "AI summary meta", weight: 1, section: "2.2" },
+  { id: "canonical", label: "Canonical links", weight: 3, section: "8.1" },
+  { id: "open-graph", label: "Open Graph tags", weight: 3, section: "10.1" },
+  { id: "twitter", label: "Twitter tags", weight: 2, section: "10.2" },
+  { id: "json-ld", label: "JSON-LD", weight: 5, section: "3.1" },
+  { id: "hreflang", label: "hreflang alternates", weight: 2, section: "11.1" },
+  { id: "meta-robots", label: "Indexable", weight: 2, section: "—" },
+  { id: "image-alt", label: "Image alt text", weight: 1, section: "—" },
+  { id: "raw-html-content", label: "Raw HTML content", weight: 2, section: "1.1" },
+  { id: "semantic-a11y", label: "Semantic HTML & labels", weight: 2, section: "—" },
+  { id: "broken-links", label: "Internal links", weight: 2, section: "—" },
+  { id: "schema-valid", label: "Valid JSON-LD", weight: 2, section: "3.1" },
+  { id: "faq-schema", label: "FAQ schema", weight: 3, section: "3.2" },
+  { id: "favicon", label: "Favicon", weight: 1, section: "—" },
+  { id: "viewport", label: "Viewport tag", weight: 2, section: "—" },
+  { id: "image-size", label: "Sized images", weight: 1, section: "—" },
+  { id: "lang", label: "Page language", weight: 1, section: "—" },
+  { id: "heading-order", label: "Heading structure", weight: 3, section: "2.1" },
+  { id: "answerability", label: "Answer-first content", weight: 9, section: "7.1" },
+  { id: "qa-framing", label: "Question framing", weight: 4, section: "7.2" },
+  { id: "freshness", label: "Freshness signals", weight: 5, section: "8.2" },
+  { id: "author", label: "Author and E-E-A-T", weight: 5, section: "8.3" },
 ];
 export function AuditScoreMapSection() {
   return (
     <section id="audit-score-map" className="scroll-mt-24 mb-12 space-y-4">
-      <h2 className="text-fluid-xl sm:text-2xl font-bold tracking-tight">
-        Audit score map (v0.1 implementation)
-      </h2>
+      <h2 className="text-fluid-xl sm:text-2xl font-bold tracking-tight">Audit score map</h2>
       <p className="text-sm text-muted-foreground leading-relaxed">
         These are the live <code className="font-mono text-xs">audit</code> check IDs and weights.
-        The score is earned weight / total weight, rounded 0–100. Total weight: 100.
+        The score is earned weight / total weight, rounded 0–100. 38 checks, total weight: 100.
       </p>
       <div className="rounded-xl border border-border overflow-hidden">
         <Table>
