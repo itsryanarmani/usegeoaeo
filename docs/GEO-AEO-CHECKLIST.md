@@ -83,9 +83,9 @@ trailing-slash policy enforcement.
 H1 or a wall of same-level headings weakens answer extraction.
 
 **How geoaeo covers it.**
-- Audit `answer-first` requires an H1 on an inspected page (paired with an early FAQ
-  signal).
-- Audit does not score full heading order (H2 under H1, no skipped levels).
+- Audit `heading-order` (weight 3): passes when any inspected page has one H1 and
+  section H2s.
+- Audit `answerability` also requires an H1 as part of its broader content check (§7.1).
 
 **Not covered yet.** No landmark/`main`/`article` checks, no heading-outline scorer, no
 generator that rewrites page markup.
@@ -177,7 +177,7 @@ everything.
 - `geoaeo gen llms` and `geoaeo init` (static or Next route).
 - The map carries `Core pages`, `Free tools`, `Plans`, and a `Machine-readable` section
   that links `llms-full.txt`, `sitemap.xml`, and `ai.txt`.
-- Audit check `llms` (weight 4).
+- Audit check `llms` (weight 2).
 
 ### 4.2 Long map (`/llms-full.txt`)
 
@@ -188,7 +188,7 @@ agents that will read a larger context window.
 - `geoaeo gen llms-full`.
 - The file opens with a `Generated:` date, marks each block with
   `<!-- source: <url> -->`, and adds one block per configured page.
-- Audit check `llms-full` (weight 4), including section-shape heuristics used by the
+- Audit check `llms-full` (weight 2), including section-shape heuristics used by the
   generator.
 
 **Not covered yet.** No automatic change-detection publish, no content-hash freshness
@@ -230,7 +230,7 @@ route that serves Markdown) is easier to quote than a heavy HTML document.
 - The response headers belong to the route, because geoaeo does not serve HTTP. A route
   should send `text/markdown`, `X-Markdown-Tokens`, `X-Robots-Tag: noindex, follow`,
   `Content-Location`, and `Vary: Accept` when it negotiated the response.
-- Weight 6.
+- Weight 4.
 
 **Not covered yet.** `gen` does not walk a site and emit one mirror per route. No parity
 check (HTML vs MD content).
@@ -247,7 +247,7 @@ descriptions, entry URLs—so they can act, not only cite.
 **How geoaeo covers it.**
 - `geoaeo gen webmcp` from config `tools`.
 - Audit check `webmcp` accepts `webmcp.json` / `webmcp` artifacts or routes with a tools
-  manifest shape (weight 8).
+  manifest shape (weight 2).
 - MCP server `geoaeo-mcp` exposes geoaeo’s own tools (`audit`, `gen`, `humanize`) to
   coding agents; that is separate from the site’s WebMCP artifact.
 
@@ -264,8 +264,8 @@ tooling, no live probe that tools respond.
 hero copy lose the citation.
 
 **How geoaeo covers it.**
-- Audit `answer-first` (weight 11): H1 present and an early FAQ signal in the first slice
-  of visible/source text.
+- Audit `answerability` (weight 9): a page opens with a concise, direct answer under a
+  clear H1 and has enough body text to quote.
 - Config-driven FAQ content feeds `llms-full` and FAQ JSON-LD so answers exist as data.
 
 **Not covered yet.** No question inventory against real SERP/answer-engine prompts, no
@@ -295,7 +295,7 @@ audit.
 tags point engines at the URL you want quoted.
 
 **How geoaeo covers it.**
-- Audit `canonical` (weight 6), all inspected pages.
+- Audit `canonical` (weight 3), all inspected pages.
 
 **Not covered yet.** No absolute-vs-relative canonical normalization check, no cross-host
 mismatch detection against `siteUrl`.
@@ -306,11 +306,11 @@ mismatch detection against `siteUrl`.
 API behavior). Visible “Updated” dates and matching metadata reduce stale quotes.
 
 **How geoaeo covers it.**
-- **Not covered yet.** No `dateModified` / `datePublished` audit, no generator field for
-  per-page updated-at, no sitemap `<lastmod>` enforcement beyond whatever you put in
-  config-driven output.
+- Audit `freshness` (weight 5): passes when any inspected page shows a published,
+  updated, or “as of” date in visible text or metadata.
 
-<!-- TODO(v0.3): not built — freshness dates in audit + sitemap lastmod from config -->
+**Not covered yet.** No generator field for per-page updated-at, no sitemap `<lastmod>`
+enforcement beyond whatever you put in config-driven output.
 
 ### 8.3 Author identity and E-E-A-T signals
 
@@ -318,10 +318,11 @@ API behavior). Visible “Updated” dates and matching metadata reduce stale qu
 system treats your page as a source worth citing—especially for YMYL-adjacent topics.
 
 **How geoaeo covers it.**
-- **Not covered yet.** No `Person` / `Organization` JSON-LD, no author page checks, no
-  review/credential fields in config.
+- Audit `author` (weight 5): passes when any inspected page names an author or
+  organization in visible text or structured data.
 
-<!-- TODO(v0.3): not built — E-E-A-T / author structured data -->
+**Not covered yet.** No `Person` / `Organization` JSON-LD generator, no author page
+checks, no review/credential fields in config.
 
 ### 8.4 Quotable factual sentences
 
@@ -345,7 +346,7 @@ the live sitemap to choose extra pages to fetch.
 
 **How geoaeo covers it.**
 - `geoaeo gen sitemap`
-- Audit `sitemap` (weight 10)
+- Audit `sitemap` (weight 5)
 
 ### 9.2 Robots with sitemap pointer
 
@@ -370,7 +371,7 @@ the sitemap, no automated submission to search consoles.
 fallbacks for non-HTML consumers.
 
 **How geoaeo covers it.**
-- Audit `open-graph` (weight 5): passes when any inspected page has at least two
+- Audit `open-graph` (weight 3): passes when any inspected page has at least two
   `og:*` meta properties (HTML) or common OG source patterns (framework files).
 
 ### 10.2 Twitter/X card tags
@@ -378,7 +379,7 @@ fallbacks for non-HTML consumers.
 **Why it matters.** Separate preview pipeline from OG; still widely unfurled.
 
 **How geoaeo covers it.**
-- Audit `twitter` (weight 4): at least one `twitter:*` tag or common source pattern on
+- Audit `twitter` (weight 2): at least one `twitter:*` tag or common source pattern on
   any inspected page.
 
 **Not covered yet.** No image dimension checks, no `gen` for OG images, no platform-by-
@@ -395,10 +396,13 @@ description.
 want. `hreflang` (HTML or sitemap) tells engines which language/region variant to prefer.
 
 **How geoaeo covers it.**
-- **Not covered yet.** No hreflang audit, no locale fields in `geoaeo.config.ts`, no
-  per-locale `llms.txt`, no translated FAQ generation.
+- `geoaeo gen hreflang` emits `<link rel="alternate" hreflang="…">` tags for configured
+  locales, plus an `x-default` entry.
+- Audit `hreflang` (weight 2): passes when any inspected page declares language
+  alternates.
 
-<!-- TODO(v0.3): not built — i18n / hreflang -->
+**Not covered yet.** No locale fields in `geoaeo.config.ts`, no per-locale `llms.txt`,
+no translated FAQ generation.
 
 ---
 
@@ -420,28 +424,51 @@ banned-claim list per brand.
 
 ---
 
-## Audit score map (v0.1 implementation)
+## Audit score map
 
 These are the live `audit` check IDs and weights. The score is earned weight / total
-weight, rounded 0–100.
+weight, rounded 0–100. 38 checks, total weight: 100.
 
 | ID | Label | Weight | Checklist section |
 | --- | --- | --- | --- |
-| `llms` | `/llms.txt` | 10 | 4.1 |
-| `llms-full` | `/llms-full.txt` | 10 | 4.2 |
-| `sitemap` | `/sitemap.xml` | 10 | 9.1 |
-| `robots` | `/robots.txt` | 8 | 9.2 |
-| `title` | Page titles | 6 | 2.2 |
-| `description` | Meta descriptions | 6 | 2.2 |
-| `canonical` | Canonical links | 6 | 8.1 |
-| `open-graph` | Open Graph tags | 5 | 10.1 |
-| `twitter` | Twitter tags | 4 | 10.2 |
-| `json-ld` | JSON-LD | 10 | 3 |
-| `webmcp` | WebMCP manifest | 8 | 6 |
-| `markdown` | Markdown mirrors | 6 | 5 |
-| `answer-first` | Answer-first content | 11 | 7.1 |
-
-Total weight: 100.
+| `llms` | `/llms.txt` | 2 | 4.1 |
+| `llms-full` | `/llms-full.txt` | 2 | 4.2 |
+| `ai-txt` | `/ai.txt` | 1 | 4.3 |
+| `sitemap` | `/sitemap.xml` | 5 | 9.1 |
+| `robots` | `/robots.txt` | 1 | 9.2 |
+| `webmcp` | WebMCP manifest | 2 | 6.1 |
+| `ai-crawlers` | AI crawler access | 3 | 1.2 |
+| `bot-reachability` | AI bot reachability | 4 | — |
+| `markdown` | Markdown mirrors | 4 | 5.1 |
+| `mcp-card` | MCP server card | 2 | — |
+| `agent-card` | Agent card | 2 | — |
+| `poppy` | Poppy discovery | 2 | — |
+| `agent-skills` | Agent skills | 1 | — |
+| `api-catalog` | API catalog | 2 | — |
+| `title` | Page titles | 3 | 2.2 |
+| `description` | Meta descriptions | 3 | 2.2 |
+| `ai-summary` | AI summary meta | 1 | 2.2 |
+| `canonical` | Canonical links | 3 | 8.1 |
+| `open-graph` | Open Graph tags | 3 | 10.1 |
+| `twitter` | Twitter tags | 2 | 10.2 |
+| `json-ld` | JSON-LD | 5 | 3.1 |
+| `hreflang` | hreflang alternates | 2 | 11.1 |
+| `meta-robots` | Indexable | 2 | — |
+| `image-alt` | Image alt text | 1 | — |
+| `raw-html-content` | Raw HTML content | 2 | 1.1 |
+| `semantic-a11y` | Semantic HTML & labels | 2 | — |
+| `broken-links` | Internal links | 2 | — |
+| `schema-valid` | Valid JSON-LD | 2 | 3.1 |
+| `faq-schema` | FAQ schema | 3 | 3.2 |
+| `favicon` | Favicon | 1 | — |
+| `viewport` | Viewport tag | 2 | — |
+| `image-size` | Sized images | 1 | — |
+| `lang` | Page language | 1 | — |
+| `heading-order` | Heading structure | 3 | 2.1 |
+| `answerability` | Answer-first content | 9 | 7.1 |
+| `qa-framing` | Question framing | 4 | 7.2 |
+| `freshness` | Freshness signals | 5 | 8.2 |
+| `author` | Author and E-E-A-T | 5 | 8.3 |
 
 ---
 
