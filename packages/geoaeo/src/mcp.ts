@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 import { realpathSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { McpServer } from "@modelcontextprotocol/server";
+import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { z } from "zod";
 import { readAllowedRoots } from "./allowed-roots.js";
 import { pathBoundError } from "./mcp-path-gate.js";
@@ -282,9 +282,8 @@ export function createMcpServer(
   return server;
 }
 
-export async function startMcpServer(): Promise<void> {
-  const server = createMcpServer();
-  await server.connect(new StdioServerTransport());
+export function startMcpServer(): void {
+  serveStdio(() => createMcpServer());
 }
 
 // npm installs a bin as a symlink (node_modules/.bin/geoaeo-mcp -> ../geoaeo/dist/mcp.js).
@@ -304,8 +303,4 @@ function invokedAsEntrypoint(): boolean {
   }
 }
 
-if (invokedAsEntrypoint())
-  startMcpServer().catch((error) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-    process.exitCode = 1;
-  });
+if (invokedAsEntrypoint()) startMcpServer();
